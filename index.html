@@ -320,11 +320,14 @@
     .inline-form { flex-direction: column; }
     .field input[type=text] { width: 100%; }
   }
-#dist-editor {margin:auto;width:min(380px,94vw);padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text)}
-  #dist-editor::backdrop {background:#000a}
-  #dist-editor form {display:grid;gap:14px;font-size:14px}
-  #dist-editor small {color:var(--muted);line-height:1.5}
-  #dist-editor input:read-only:not([type=checkbox]) {color:var(--muted)}
+:is(#dist-editor,#tax-dialog) {margin:auto;width:min(380px,94vw);padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text)}
+  :is(#dist-editor,#tax-dialog)::backdrop {background:#000a}
+  :is(#dist-editor,#tax-dialog) form {display:grid;gap:14px;font-size:14px}
+  :is(#dist-editor,#tax-dialog) small {color:var(--muted);line-height:1.5}
+  :is(#dist-editor,#tax-dialog) input:read-only:not([type=checkbox]) {color:var(--muted)}
+  #tax-dialog .field input {width:100%}
+  #tax-dialog .btn:disabled {opacity:.45;cursor:not-allowed}
+  #tax-dialog #tax-preview .yellow {color:var(--yellow)}
   </style>
 </head>
 <body>
@@ -468,7 +471,7 @@
   </div>
 
   <div class="section">
-    <div class="section-head" style="color:var(--red)">📤 Добавить расход</div>
+    <div class="section-head" style="color:var(--red)">📤 Добавить расход <button class="btn sm" onclick="openTax()">Уплата налога</button></div>
     <div class="inline-form">
       <div class="field"><label>Дата</label><input type="date" id="exp-date"></div>
       <div class="field"><label>Сумма ₽</label><input type="number" id="exp-amount" placeholder="0" min="0"></div>
@@ -689,6 +692,27 @@
 
 </div>
 
+<dialog id="tax-dialog" aria-labelledby="tax-title">
+  <form id="tax-form">
+    <h3 id="tax-title">Уплата налога</h3>
+    <label class="field">Дата оплаты<input name="taxDate" type="date" required></label>
+    <label class="field">Кто оплатил со своей карты
+      <select name="payer"><option value="p1"></option><option value="p2"></option></select>
+    </label>
+    <label class="field">Сумма налога, ₽
+      <input name="total" type="text" inputmode="decimal" placeholder="24 073,50" required autofocus>
+    </label>
+    <label class="field">Забрали из общака, ₽
+      <input name="refund" type="text" inputmode="decimal" required>
+    </label>
+    <small>Сумма округлена вниз до тысяч. Укажите, сколько взяли из общака, или введите 0.</small>
+    <div id="tax-preview" class="ms-block" aria-live="polite"></div>
+    <div style="display:flex;justify-content:flex-end;gap:12px">
+      <button type="button" class="edit-btn" onclick="this.closest('dialog').close()">Отмена</button>
+      <button class="btn" type="submit">Записать расход</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="dist-editor" aria-labelledby="editor-title">
   <form>
     <h3 id="editor-title">Взнос в общак</h3>
@@ -720,6 +744,7 @@ function resetSessionTimer() {
   if (!_authenticated) return;
   clearTimeout(_sessionTimer);
   _sessionTimer = setTimeout(() => {
+    document.getElementById('tax-dialog').close();
     document.getElementById('dist-editor').close();
     _authenticated = false;
     closeDistModal();
@@ -2597,6 +2622,73 @@ function deleteIncome(id) {
 }
 
 // ═══ EXPENSES ═══
+// Налог разбивается на обычные расходы. В распределение попадает только личная часть.
+function taxCents(value) {
+  const clean = value.trim().replace(/\s/g, '').replace(',', '.');
+  if (!/^\d+([.]\d{1,2})?$/.test(clean)) return NaN;
+  const amount = kop(Number(clean));
+  return Number.isSafeInteger(amount) ? amount : NaN;
+}
+
+function openTax() {
+  const dialog = document.getElementById('tax-dialog');
+  const form = document.getElementById('tax-form');
+  const preview = document.getElementById('tax-preview');
+  const {taxDate,payer,total,refund} = form.elements;
+  const submit = form.querySelector('[type=submit]');
+  form.reset();
+  taxDate.value = today();
+  for (const option of payer.options) option.textContent = nameOf(option.value);
+  let autoRefund = true;
+
+  function recalc() {
+    const tax = taxCents(total.value);
+    if (autoRefund) refund.value = tax > 0 ? Math.floor(tax / 100000) * 1000 : '';
+    const pool = taxCents(refund.value);
+    submit.disabled = true;
+    if (!(tax > 0) || !(pool >= 0 && pool <= tax)) {
+      preview.textContent = !(tax > 0) ? 'Введите сумму налога с точностью до копейки.' :
+        'Из общака можно взять от 0 до ' + fmt(rub(tax));
+      return;
+    }
+    const personal = tax - pool;
+    const other = payer.value === 'p1' ? 'p2' : 'p1';
+    preview.innerHTML = splitRow('Из общака',pool) + splitRow('Личные · '+nameOf(payer.value),personal);
+    if (personal) {
+      const note = document.createElement('small');
+      note.textContent = 'При отдельном распределении без зачёта других долгов · ' +
+        nameOf(other) + ' → ' + nameOf(payer.value) + ' · ' + fmt(rub(Math.round(personal/2)));
+      preview.append(note);
+    }
+    if (pool > kop(calc().poolBalance) && pool > 0) preview.insertAdjacentHTML('beforeend','<small class="yellow">После списания баланс общака будет отрицательным.</small>');
+    submit.disabled = false;
+    return {tax,pool,personal};
+  }
+  form.oninput = event => {
+    if (event.target === refund) autoRefund = false;
+    recalc();
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const parts = recalc();
+    if (!parts || !_authenticated || !dialog.open) return;
+    const before = JSON.stringify(state);
+    const id = Date.now();
+    const base = {date:taxDate.value, purpose:'common', taxId:id};
+    const desc = 'Налог · ' + fmt(rub(parts.tax));
+    if (parts.pool) state.expenses.push({...base,id,who:'pool',amount:rub(parts.pool),desc:desc+' · возмещение ('+nameOf(payer.value)+')'});
+    if (parts.personal) state.expenses.push({...base,id:id+1,who:payer.value,amount:rub(parts.personal),desc:desc+' · из личных'});
+    save(before);
+    dialog.close();
+    _selectedMonthKey = null;
+    renderAll();
+    if (parts.personal) switchToMainJournal();
+    else switchToPoolJournal();
+  };
+  recalc();
+  dialog.showModal();
+}
+
 function addExpense() {
   const date   = document.getElementById('exp-date').value || today();
   const desc   = document.getElementById('exp-desc').value.trim();

@@ -417,9 +417,27 @@ button,.card,.ms-block,td{transition:background-color .2s ease,color .2s ease,bo
 #sync-alert button {margin:5px 4px 0 0;padding:7px 9px}
 #sync-alert .ghost {color:#ffd7db;border-color:#985e6b}
 #sync-alert [hidden]{display:none}
+
+#million{margin:auto;width:min(410px,90vw);border:1px solid #6c83ab70;border-radius:22px;background:radial-gradient(ellipse at 50% 0,#29434c,#191e2a 75%);color:var(--text);text-align:center;overflow:visible;padding:36px 26px;box-shadow:0 24px 70px #0007}
+#million::backdrop{background:#080e1bcc;backdrop-filter:blur(4px)}
+#million canvas{position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none}
+#million form{position:relative}
+#million h2{color:#f7d798;font-size:13px;font-weight:550;letter-spacing:1.6px;text-transform:uppercase}
+#million-value{display:block;color:#a1f2d5;font-size:clamp(23px,6.6vw,36px);letter-spacing:-1px;margin:17px 0 12px}
+#million-caption{line-height:1.55;max-width:275px;margin:0 auto 24px;color:#c1cde0}
+#million .btn{padding:10px 24px;border-radius:10px}
 </style>
 </head>
 <body>
+<dialog id="million" aria-labelledby="million-title" aria-describedby="million-value million-caption">
+  <canvas aria-hidden="true"></canvas>
+  <form method="dialog">
+    <h2 id="million-title">Новый рубеж</h2>
+    <strong id="million-value"></strong>
+    <p id="million-caption"></p>
+    <button class="btn green-btn" autofocus>Отлично!</button>
+  </form>
+</dialog>
 <aside id="sync-alert" role="alert" hidden>
   <strong></strong><p></p>
   <button class="btn sm" id="sync-retry" onclick="retrySync()">Повторить</button>
@@ -814,6 +832,8 @@ function resetSessionTimer() {
   _sessionTimer = setTimeout(() => {
     document.getElementById('tax-dialog').close();
     document.getElementById('dist-editor').close();
+    clearTimeout(celebrationTimer);
+    document.getElementById('million').close();
     _authenticated = false;
     stopSync();
     closeDistModal();
@@ -1048,9 +1068,79 @@ function keepPending() {
   } catch { volatileCopy = true; }
 }
 
+function incomeLevel(value) {
+  const cents = toArray(value?.income).reduce((s,row)=>s+kop(row.amount),0);
+  return Math.max(0,Math.floor(cents/100000000));
+}
+function recordedLevel(value) {
+  return Math.max(value?.incomePeak || 0,incomeLevel(value));
+}
+let confirmedPeak = 0, celebrationTimer;
+function congratulate(first,last) {
+  if (!_authenticated || document.querySelector('.pw-screen.active')) return;
+  if (document.querySelector('dialog[open],.modal-overlay.open')) {
+    celebrationTimer = setTimeout(()=>congratulate(first,last),400);
+    return;
+  }
+  const dialog = document.getElementById('million');
+  document.getElementById('million-value').textContent = fmt(last*1000000);
+  document.getElementById('million-caption').textContent = first===last
+    ? 'Общий доход кассы достиг новой отметки. Поздравляем!'
+    : 'Сразу несколько новых отметок дохода, от '+fmt(first*1000000)+' до '+fmt(last*1000000)+'!';
+  dialog.showModal();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const canvas = dialog.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(devicePixelRatio,2);
+  canvas.width=w*scale; canvas.height=h*scale;
+  ctx.scale(scale,scale);
+  const colors=['#ffd487','#89ffe0','#a4bcff','#ebafff','#fff4d8'];
+  const sparks=[];
+  const start=performance.now();
+  let frame;
+  function paint(now) {
+    const t=(now-start)/1000;
+    ctx.clearRect(0,0,w,h);
+    ctx.globalCompositeOperation='lighter';
+    for (const [i,x] of [.18,.8,.49,.09,.91,.35,.66].entries()) {
+      const age=t-i*.34;
+      if(age<0) continue;
+      const y=h*(.16+(i%3)*.10);
+      if(age<.38) {
+        ctx.fillStyle=colors[i%5];
+        ctx.fillRect(w*x,y+h*(1-age/.38)**2,2,9);
+      } else if(!sparks[i]) {
+        sparks[i]=Array.from({length:100},(_,j)=>{
+          const a=j*2.4,v=(48+Math.random()*124)*Math.min(1,w/500);
+          return {vx:v*Math.cos(a),vy:v*Math.sin(a),life:.65+Math.random()*.85};
+        });
+      } else for(const [j,p] of sparks[i].entries()) {
+        const u=age-.38;
+        if(u>=p.life) continue;
+        ctx.globalAlpha=(1-u/p.life)**0.85;
+        ctx.strokeStyle=colors[(i+(j%4===0?1:0))%5];
+        ctx.lineWidth=2.2;
+        ctx.beginPath();
+        for(const z of [Math.max(0,u-.085),u]) {
+          const d=1.25*(1-Math.exp(-z*1.35));
+          ctx.lineTo(w*x+p.vx*d,y+p.vy*d+75*z*z);
+        }
+        ctx.stroke();
+        ctx.globalAlpha=1;
+      }
+    }
+    if(t<4.1) frame=requestAnimationFrame(paint);
+  }
+  frame=requestAnimationFrame(paint);
+  dialog.onclose=()=>{ cancelAnimationFrame(frame);ctx.clearRect(0,0,w,h); };
+}
+
+
 function save(snapshot) {
   if (snapshot !== null) pushHistory(snapshot);
   const data = JSON.parse(JSON.stringify(state));
+  data.incomePeak = Math.max(confirmedPeak,incomeLevel(data));
   pending = {base:pending ? pending.base : baseKey, data, sent:pending?.sent};
   keepPending();
   if (!writing && !slow) armWait();
@@ -1061,6 +1151,8 @@ function save(snapshot) {
 async function flushChanges() {
   if (!pending || writing || !ready || !online || problem || !_authenticated) return;
   const data = pending.data;
+  data.incomePeak = Math.max(confirmedPeak,data.incomePeak || 0,incomeLevel(data));
+  let award = 0;
   const key = dbKey(data);
   const expected = pending.base;
   const previous = pending.sent;
@@ -1072,6 +1164,8 @@ async function flushChanges() {
     // Не затираем изменения другого клиента. Локальные события не считаем подтверждением.
     const result = await db.ref('kassa').transaction(current=>{
       const actual = dbKey(current);
+      const oldPeak = recordedLevel(current);
+      award = incomeLevel(data)>oldPeak ? oldPeak+1 : 0;
       if (actual===expected || actual===key || actual===previous) return data;
       return undefined;
     },undefined,false);
@@ -1080,6 +1174,8 @@ async function flushChanges() {
       return;
     }
     baseKey = key;
+    confirmedPeak = data.incomePeak;
+    state.incomePeak = confirmedPeak;
     if (pending.data === data) {
       pending = null;
       clearTimeout(waitTimer);
@@ -1095,6 +1191,7 @@ async function flushChanges() {
       keepPending();
       armWait();
     }
+    if (award) setTimeout(()=>congratulate(award,incomeLevel(data)),0);
   } catch (error) {
     console.error('Firebase write',error);
     problem = 'Ошибка записи в Firebase';
@@ -2841,6 +2938,7 @@ function displayData(value) {
 }
 
 function useRemote(value) {
+  confirmedPeak = recordedLevel(value);
   const key = dbKey(value);
   if (baseKey !== key) {
     _history.length=0;
@@ -2880,6 +2978,7 @@ function startFirebaseSync() {
     if (!_authenticated) return;
     remoteVersion++;
     latestRemote = snap.val();
+    if (!writing) confirmedPeak = recordedLevel(latestRemote);
     ready = true;
     if (!pending) {
       clearTimeout(waitTimer);

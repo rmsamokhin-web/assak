@@ -212,11 +212,11 @@
   #dist-modal .apply-btn:disabled {opacity:.4;cursor:not-allowed}
   .split-check {width:16px;height:16px;accent-color:var(--accent);vertical-align:middle;margin-right:6px;cursor:pointer}
   tr:has(.split-check:checked) {background:rgba(108,140,255,.12)}
-  @media(max-width:1100px) {
+  @media(max-width:940px) {
     #dist-modal.open {display:grid;grid-template-columns:minmax(0,540px);gap:10px;padding:10px}
     #dist-modal .modal {width:100%;padding:16px;max-width:100%}
   }
-  #modal-debt { width: 380px; }
+  #dist-accdebt-wrap label {text-transform:none;letter-spacing:normal}
   .modal h2 { font-size: 15px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
 
   /* section inside modal */
@@ -604,15 +604,9 @@
       <div class="ms-block" id="dist-debts"></div>
     </div>
 
-    <div class="modal-footer">
-    </div>
-  </div>
-  <div class="modal" id="modal-debt" style="display:none">
-    <h2>⚖️ Учёт долгов</h2>
-
-    <div class="ms" id="dist-accdebt-wrap">
-      <div class="ms-title" style="display:flex;align-items:center;justify-content:space-between">
-        <span>Накопленные долги</span>
+    <div id="dist-accdebt-wrap">
+      <div class="ms-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span>Учёт долгов</span>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer;font-weight:400">
           <input type="checkbox" id="include-manual-debts" checked onchange="suggestDistribution()"
             style="width:14px;height:14px;accent-color:var(--accent);cursor:pointer">
@@ -1688,9 +1682,7 @@ function openDistModal() {
   document.getElementById('cash-label').textContent = state.p1 + ' наличными, остальное — ' + state.p2;
   document.getElementById('cash-first').value = '';
   document.getElementById('pool-input').value = '';
-  // Показываем все три модалки сразу
   document.getElementById('modal1').style.display = 'block';
-  document.getElementById('modal-debt').style.display = 'block';
   document.getElementById('modal2').style.display = 'block';
   document.getElementById('dist-modal').classList.add('open');
   const dateInput = document.getElementById('dist-date-input');
@@ -1706,7 +1698,6 @@ function closeDistModal() {
   activeRows.clear();
   document.getElementById('dist-modal').classList.remove('open');
   document.getElementById('modal1').style.display = 'block';
-  document.getElementById('modal-debt').style.display = 'none';
   document.getElementById('modal2').style.display = 'none';
   document.getElementById('modal1').classList.remove('dimmed');
   _draft = null;

@@ -1264,7 +1264,7 @@ function renderDebtBalance() {
       const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
       const rem = Math.max(0, r.debtTail - paid);
       if (rem > 0.005) {
-        const label = ts + (r.settlement ? ' · перевод' : ' · расходы');
+        const label = ts + (r.settlement ? ' · долг по распределению' : ' · расходы');
         const src = {label, amount: rem, type:'dist', id: dist.id};
         if (r.debtorName === state.p1) { p1owes += rem; p1sources.push(src); }
         else { p2owes += rem; p2sources.push(src); }
@@ -1375,7 +1375,11 @@ function planSplit({cash, a, b, pool, unit, mode, custom, adjustment}) {
     throw Error('Укажите наличные от 0 до ' + fmt(rub(available)));
   if (available % unit || cashA % unit)
     throw Error('Наличные не делятся на выбранный номинал. Выберите «Любая» или измените взнос.');
-  return {poolCash,poolA,poolB,cashA,cashB:available-cashA,shareA,shareB,transfer:cashA-target};
+  // Банковский перевод кратен 1 000 ₽ независимо от номинала купюр.
+  const transfer = cashA - target;
+  const carry = transfer % 100000;
+  return {poolCash,poolA,poolB,cashA,cashB:available-cashA,shareA,shareB,
+    transfer, bank:transfer-carry, carry};
 }
 
 function splitRow(label, amount) {
@@ -1419,15 +1423,16 @@ function suggestDistribution() {
       throw Error('Проверьте суммы. Допускаются рубли и копейки.');
     const plan = planSplit({a,b,cash,pool,unit:_denom*100 || 1,mode,
       custom:kop(el('cash-first').valueAsNumber),adjustment:expenses+old});
-    const {cashA,cashB,poolCash,poolA,poolB,shareA,shareB,transfer} = plan;
+    const {cashA,cashB,poolCash,poolA,poolB,shareA,shareB,transfer,bank,carry} = plan;
     el('review-payouts').innerHTML =
       (poolCash ? splitRow('В общак наличными',poolCash) : '') +
       (poolA ? splitRow('В общак со счёта · '+state.p1,poolA) : '') +
       (poolB ? splitRow('В общак со счёта · '+state.p2,poolB) : '') +
       splitRow('Доля · '+state.p1,shareA) + splitRow('Доля · '+state.p2,shareB) +
       splitRow('Наличными · '+state.p1,cashA) + splitRow('Наличными · '+state.p2,cashB) +
-      (transfer ? splitRow('Перевод · '+direction(transfer),Math.abs(transfer)) : '<b class="green">Перевод не нужен</b>');
-    el('paid-wrap').hidden = !transfer;
+      (bank ? splitRow('Перевод · '+direction(bank),Math.abs(bank)) : '<b class="green">Перевод не нужен</b>') +
+      (carry ? splitRow('В долг до зачёта · '+direction(carry),Math.abs(carry)) : '');
+    el('paid-wrap').hidden = !bank;
     _draft = {plan,pool,old,expenses,include,snapshot:JSON.stringify(state)};
     button.disabled = false;
   } catch (error) {
@@ -1445,10 +1450,10 @@ function commitAndClose() {
   const date = document.getElementById('dist-date-input').value;
   if (!date) return alert('Укажите дату распределения');
   const {plan,pool,old,expenses,include,snapshot} = _draft;
-  const {cashA,cashB,poolA,poolB,shareA,shareB,transfer} = plan;
+  const {cashA,cashB,poolA,poolB,shareA,shareB,transfer,bank,carry} = plan;
   const {unsplitItems,personalExpItems,ruslanAcctTotal,ilnurAcctTotal,cashTotal,p1Exp,p2Exp} = getFreeSums();
   const id = Date.now();
-  const paid = transfer && document.getElementById('transfer-paid').checked;
+  const paid = bank && document.getElementById('transfer-paid').checked;
   const dist = {
     id, ts:date + new Date().toISOString().slice(10), mode:'manual',
     incomeIds:unsplitItems.map(i => i.id), expenseIds:personalExpItems.map(e => e.id),
@@ -1459,11 +1464,11 @@ function commitAndClose() {
       currentDebtorName:expenses ? (expenses>0 ? state.p1 : state.p2) : null,
       currentCreditorName:expenses ? (expenses>0 ? state.p2 : state.p1) : null,
       settlement:{cashA:rub(cashA),cashB:rub(cashB),poolA:rub(poolA),poolB:rub(poolB),
-        originalPool:rub(pool),old:rub(old),transfer:rub(transfer)},
+        originalPool:rub(pool),old:rub(old),transfer:rub(bank),carry:rub(carry)},
       debtTail:rub(Math.abs(transfer)),
       debtorName:transfer ? (transfer>0 ? state.p1 : state.p2) : null,
       creditorName:transfer ? (transfer>0 ? state.p2 : state.p1) : null,
-      payments:paid ? [{id,date,amount:rub(Math.abs(transfer))}] : []
+      payments:paid ? [{id,date,amount:rub(Math.abs(bank))}] : []
     }
   };
   if (include) {
@@ -2488,7 +2493,10 @@ function renderGroup(dist, incItems, expItems) {
         resultDesc += `<div>Наличными · ${state.p1} ${fmt(t.cashA)} · ${state.p2} ${fmt(t.cashB)}</div>`;
         if (t.poolA || t.poolB) resultDesc += `<div>В общак со счетов · ${state.p1} ${fmt(t.poolA)} · ${state.p2} ${fmt(t.poolB)}</div>`;
         if (t.old) resultDesc += `<div>Зачтены долги · ${direction(t.old)} · ${fmt(Math.abs(t.old))}</div>`;
-        resultDesc += t.transfer ? `<div>Перевод · ${direction(t.transfer)} · ${fmt(Math.abs(t.transfer))} · остаток ${fmt(rub(remaining))}</div>` : '<div>Перевод не нужен</div>';
+        if (t.transfer) resultDesc += `<div>Перевод · ${direction(t.transfer)} · ${fmt(Math.abs(t.transfer))}</div>`;
+        if (t.carry) resultDesc += `<div>Отложено до зачёта · ${direction(t.carry)} · ${fmt(Math.abs(t.carry))}</div>`;
+        if (t.transfer || t.carry) resultDesc += `<div>Остаток долга · ${fmt(rub(remaining))}</div>`;
+        else resultDesc += '<div>Перевод не нужен</div>';
       } else if (r.debtSnapshot && (r.debtSnapshot.bigTotal > 0.01 || r.debtSnapshot.offTotal > 0.01)) {
         const ds = r.debtSnapshot;
         const bigTip = (ds.bigList||[]).join('&#10;') || (ds.bigName+' должен '+toDative(ds.bigOther));

@@ -1072,10 +1072,7 @@ function incomeLevel(value) {
   const cents = toArray(value?.income).reduce((s,row)=>s+kop(row.amount),0);
   return Math.max(0,Math.floor(cents/100000000));
 }
-function recordedLevel(value) {
-  return Math.max(value?.incomePeak || 0,incomeLevel(value));
-}
-let confirmedPeak = 0, celebrationTimer;
+let celebrationTimer;
 function congratulate(first,last) {
   if (!_authenticated || document.querySelector('.pw-screen.active')) return;
   if (document.querySelector('dialog[open],.modal-overlay.open')) {
@@ -1140,7 +1137,6 @@ function congratulate(first,last) {
 function save(snapshot) {
   if (snapshot !== null) pushHistory(snapshot);
   const data = JSON.parse(JSON.stringify(state));
-  data.incomePeak = Math.max(confirmedPeak,incomeLevel(data));
   pending = {base:pending ? pending.base : baseKey, data, sent:pending?.sent};
   keepPending();
   if (!writing && !slow) armWait();
@@ -1151,7 +1147,7 @@ function save(snapshot) {
 async function flushChanges() {
   if (!pending || writing || !ready || !online || problem || !_authenticated) return;
   const data = pending.data;
-  data.incomePeak = Math.max(confirmedPeak,data.incomePeak || 0,incomeLevel(data));
+  data.incomePeak = incomeLevel(data);
   let award = 0;
   const key = dbKey(data);
   const expected = pending.base;
@@ -1164,8 +1160,9 @@ async function flushChanges() {
     // Не затираем изменения другого клиента. Локальные события не считаем подтверждением.
     const result = await db.ref('kassa').transaction(current=>{
       const actual = dbKey(current);
-      const oldPeak = recordedLevel(current);
-      award = incomeLevel(data)>oldPeak ? oldPeak+1 : 0;
+      // Сравниваем с суммой до записи, даже если раньше уже проходили этот рубеж.
+      const previousLevel = incomeLevel(current);
+      award = data.incomePeak > previousLevel ? previousLevel + 1 : 0;
       if (actual===expected || actual===key || actual===previous) return data;
       return undefined;
     },undefined,false);
@@ -1174,8 +1171,7 @@ async function flushChanges() {
       return;
     }
     baseKey = key;
-    confirmedPeak = data.incomePeak;
-    state.incomePeak = confirmedPeak;
+    state.incomePeak = data.incomePeak;
     if (pending.data === data) {
       pending = null;
       clearTimeout(waitTimer);
@@ -2938,7 +2934,6 @@ function displayData(value) {
 }
 
 function useRemote(value) {
-  confirmedPeak = recordedLevel(value);
   const key = dbKey(value);
   if (baseKey !== key) {
     _history.length=0;
@@ -2978,7 +2973,6 @@ function startFirebaseSync() {
     if (!_authenticated) return;
     remoteVersion++;
     latestRemote = snap.val();
-    if (!writing) confirmedPeak = recordedLevel(latestRemote);
     ready = true;
     if (!pending) {
       clearTimeout(waitTimer);

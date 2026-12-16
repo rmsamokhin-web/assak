@@ -320,13 +320,13 @@
     .inline-form { flex-direction: column; }
     .field input[type=text] { width: 100%; }
   }
-:is(#dist-editor,#tax-dialog) {margin:auto;width:min(380px,94vw);padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text)}
-  :is(#dist-editor,#tax-dialog)::backdrop {background:#000a}
-  :is(#dist-editor,#tax-dialog) form {display:grid;gap:14px;font-size:14px}
-  :is(#dist-editor,#tax-dialog) small {color:var(--muted);line-height:1.5}
-  :is(#dist-editor,#tax-dialog) input:read-only:not([type=checkbox]) {color:var(--muted)}
-  #tax-dialog .field input {width:100%}
-  #tax-dialog .btn:disabled {opacity:.45;cursor:not-allowed}
+:is(#dist-editor,#tax-dialog,#adjust-dialog) {margin:auto;width:min(380px,94vw);padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text)}
+  :is(#dist-editor,#tax-dialog,#adjust-dialog)::backdrop {background:#000a}
+  :is(#dist-editor,#tax-dialog,#adjust-dialog) form {display:grid;gap:14px;font-size:14px}
+  :is(#dist-editor,#tax-dialog,#adjust-dialog) small {color:var(--muted);line-height:1.5}
+  :is(#dist-editor,#tax-dialog,#adjust-dialog) input:read-only:not([type=checkbox]) {color:var(--muted)}
+  #adjust-dialog .field input,#tax-dialog .field input {width:100%}
+  #adjust-dialog .btn:disabled,#tax-dialog .btn:disabled {opacity:.45;cursor:not-allowed}
   #tax-dialog #tax-preview .yellow {color:var(--yellow)}
   #tab-analytics {--soft:#a0aec5; font-variant-numeric:tabular-nums}
 #tab-analytics .ar {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -426,6 +426,7 @@ button,.card,.ms-block,td{transition:background-color .2s ease,color .2s ease,bo
 #million-value{display:block;color:#a1f2d5;font-size:clamp(23px,6.6vw,36px);letter-spacing:-1px;margin:17px 0 12px}
 #million-caption{line-height:1.55;max-width:275px;margin:0 auto 24px;color:#c1cde0}
 #million .btn{padding:10px 24px;border-radius:10px}
+  #journal-pool-wrap .journal-head{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -540,6 +541,7 @@ button,.card,.ms-block,td{transition:background-color .2s ease,color .2s ease,bo
   <div class="section">
     <div class="journal-head">
       <span class="journal-title">🏦 Журнал общака</span>
+      <button class="btn sm" onclick="openAdjustment()">Скорректировать баланс</button>
       <span style="font-size:11px;color:var(--muted);cursor:pointer" onclick="switchToMainJournal()">← вернуться к операциям</span>
     </div>
     <table>
@@ -778,6 +780,28 @@ button,.card,.ms-block,td{transition:background-color .2s ease,color .2s ease,bo
 
 </div>
 
+<dialog id="adjust-dialog" aria-labelledby="adjust-title">
+  <form>
+    <h3 id="adjust-title">Корректировка общака</h3>
+    <div id="adjust-before" class="ms-block"></div>
+    <label class="field">Как скорректировать
+      <select name="mode">
+        <option value="actual">Указать фактический остаток</option>
+        <option value="less">Уменьшить баланс</option>
+        <option value="more">Увеличить баланс</option>
+      </select>
+    </label>
+    <label class="field"><span id="adjust-label"></span>
+      <input type="text" name="amount" inputmode="decimal" placeholder="0,00" required autofocus>
+    </label>
+    <div id="adjust-result" class="ms-block" aria-live="polite"></div>
+    <small>Изменится только баланс общака. Доходы, расходы и долги останутся прежними.</small>
+    <div style="display:flex;justify-content:flex-end;gap:12px">
+      <button type="button" class="edit-btn" onclick="this.closest('dialog').close()">Отмена</button>
+      <button class="btn" type="submit" disabled>Применить</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="tax-dialog" aria-labelledby="tax-title">
   <form id="tax-form">
     <h3 id="tax-title">Уплата налога</h3>
@@ -830,6 +854,7 @@ function resetSessionTimer() {
   if (!_authenticated) return;
   clearTimeout(_sessionTimer);
   _sessionTimer = setTimeout(() => {
+    document.getElementById('adjust-dialog').close();
     document.getElementById('tax-dialog').close();
     document.getElementById('dist-editor').close();
     clearTimeout(celebrationTimer);
@@ -1038,6 +1063,7 @@ function showSync() {
   panel.hidden = !_authenticated || !message || !(slow || ready || pending || problem);
   document.querySelector('.main').inert = !ready || !!problem;
   if (problem) {
+    document.getElementById('adjust-dialog').close();
     document.getElementById('tax-dialog').close();
     document.getElementById('dist-editor').close();
     closeDistModal();
@@ -1373,7 +1399,9 @@ function calc() {
   const p2Exp      = exp.filter(e=>e.who==='p2').reduce((s,e)=>s+e.amount,0);
   const p1Common   = exp.filter(e=>e.who==='p1'&&e.purpose==='common').reduce((s,e)=>s+e.amount,0);
   const p2Common   = exp.filter(e=>e.who==='p2'&&e.purpose==='common').reduce((s,e)=>s+e.amount,0);
-  const poolBalance= pooledInc + pooledFromDist - poolExp;
+  const poolIn = rub(kop(pooledInc + pooledFromDist));
+  const adjustments = toArray(state.poolAdjustments).reduce((sum,a)=>sum+a.deltaCents,0);
+  const poolBalance = rub(kop(poolIn) - kop(poolExp) + adjustments);
   const shares = {p1: 0, p2: 0};
   for (const {result} of state.distributions) {
     shares.p1 += result.p1Share || 0;
@@ -1387,7 +1415,7 @@ function calc() {
 
   return {
     totalInc, splitInc, pooledInc, unsplitInc, totalExp, poolExp,
-    p1Exp, p2Exp, p1Common, p2Common, poolBalance, shares, commonDiff,
+    p1Exp, p2Exp, p1Common, p2Common, poolIn, poolBalance, shares, commonDiff,
     freeP1Exp, freeP2Exp, freeInc, freeExp
   };
 }
@@ -1995,7 +2023,7 @@ function renderCards(s) {
     <div class="card" style="cursor:pointer" onclick="switchToPoolJournal()" title="Нажмите для просмотра журнала общака">
       <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--green)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l15-3v4M3 6v14h18V7H3M21 11h-7v5h7"/></svg>Общак — баланс</div>
       <div class="val ${s.poolBalance>=0?'green':'red'}">${fmt(s.poolBalance)}</div>
-      <div class="sub">+${fmt(s.poolBalance+s.poolExp)} −${fmt(s.poolExp)}</div>
+      <div class="sub">+${fmt(s.poolIn)} −${fmt(s.poolExp)}</div>
     </div>
     <div class="card" style="cursor:pointer" onclick="switchToExpJournal()" title="Нажмите для просмотра журнала расходов">
       <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--red)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L19 5M7 5h12v12"/></svg>Расходы за всё время</div>
@@ -2113,6 +2141,54 @@ function renderExpJournal() {
 
 let _poolEdit = null;
 
+function openAdjustment() {
+  const dialog = document.getElementById('adjust-dialog');
+  const form = dialog.querySelector('form');
+  const {mode,amount} = form.elements;
+  const submit = form.querySelector('[type=submit]');
+  const result = document.getElementById('adjust-result');
+  const before = kop(calc().poolBalance);
+  form.reset();
+  document.getElementById('adjust-before').innerHTML = splitRow('По учёту',before);
+  function preview() {
+    submit.disabled = true;
+    document.getElementById('adjust-label').textContent = mode.value === 'actual' ? 'В общаке фактически, ₽' : 'Сумма корректировки, ₽';
+    const value = moneyCents(amount.value);
+    const delta = mode.value === 'actual' ? value-before : mode.value === 'less' ? -value : value;
+    if (kop(calc().poolBalance) !== before) {
+      result.textContent = 'Баланс изменился. Откройте корректировку заново.';
+      return;
+    }
+    if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(before+delta)) {
+      result.textContent = 'Введите сумму в рублях с точностью до копейки.';
+      return;
+    }
+    if (!delta) {
+      result.textContent = 'Баланс не изменится.';
+      return;
+    }
+    result.innerHTML = splitRow(delta<0 ? 'Уменьшение' : 'Увеличение', Math.abs(delta)) + splitRow('Новый баланс',before+delta);
+    submit.disabled = false;
+    return delta;
+  }
+  mode.onchange = () => { amount.value=''; preview(); amount.focus(); };
+  amount.oninput = preview;
+  form.onsubmit = event => {
+    event.preventDefault();
+    const deltaCents = preview();
+    if (!deltaCents || !_authenticated || !dialog.open) return;
+    const snapshot = JSON.stringify(state);
+    state.poolAdjustments = toArray(state.poolAdjustments);
+    state.poolAdjustments.push({ts:new Date().toISOString(),deltaCents,before});
+    dialog.close();
+    save(snapshot);
+    renderAll();
+    renderPoolJournal();
+  };
+  preview();
+  dialog.showModal();
+}
+
 function renderPoolJournal() {
   const tbody = document.getElementById('pool-journal-tbody');
   if (!tbody) return;
@@ -2135,7 +2211,11 @@ function renderPoolJournal() {
     }
   }
 
-  rows.sort((a, b) => a.ts > b.ts ? 1 : -1);
+  for (const a of toArray(state.poolAdjustments)) {
+    rows.push({kind:'adjust',date:a.ts.slice(0,10),ts:a.ts,type:a.deltaCents<0?'out':'in',
+      amount:rub(Math.abs(a.deltaCents)),desc:fmt(rub(a.before))+' → '+fmt(rub(a.before+a.deltaCents))});
+  }
+  rows.sort((a,b)=>a.ts.localeCompare(b.ts));
 
   if (!rows.length) {
     tbody.innerHTML = '<tr><td colspan="6" class="empty">Операций с общаком пока нет</td></tr>';
@@ -2145,8 +2225,17 @@ function renderPoolJournal() {
   let balance = 0;
   let html = '';
   for (const row of rows) {
-    if (row.type === 'in') balance += row.amount;
-    else balance -= row.amount;
+    balance = rub(kop(balance) + (row.type === 'in' ? 1 : -1)*kop(row.amount));
+    if (row.kind === 'adjust') {
+      html += `<tr class="adjustment">
+        <td class="mono muted-date">${row.date}</td>
+        <td><span class="type-badge" style="color:var(--accent)">Корректировка</span></td>
+        <td class="mono">${row.type==='in'?'+':'−'}${fmt(row.amount)}</td>
+        <td>${row.desc}</td>
+        <td class="mono" style="font-weight:700">${fmt(balance)}</td><td></td>
+      </tr>`;
+      continue;
+    }
 
     const typeTag = row.type === 'in'
       ? '<span class="type-badge income-badge">↑ Приход</span>'
@@ -2794,7 +2883,7 @@ function deleteIncome(id) {
 
 // ═══ EXPENSES ═══
 // Налог разбивается на обычные расходы. В распределение попадает только личная часть.
-function taxCents(value) {
+function moneyCents(value) {
   const clean = value.trim().replace(/\s/g, '').replace(',', '.');
   if (!/^\d+([.]\d{1,2})?$/.test(clean)) return NaN;
   const amount = kop(Number(clean));
@@ -2813,9 +2902,9 @@ function openTax() {
   let autoRefund = true;
 
   function recalc() {
-    const tax = taxCents(total.value);
+    const tax = moneyCents(total.value);
     if (autoRefund) refund.value = tax > 0 ? Math.floor(tax / 100000) * 1000 : '';
-    const pool = taxCents(refund.value);
+    const pool = moneyCents(refund.value);
     submit.disabled = true;
     if (!(tax > 0) || !(pool >= 0 && pool <= tax)) {
       preview.textContent = !(tax > 0) ? 'Введите сумму налога с точностью до копейки.' :
@@ -2895,6 +2984,7 @@ function importData(event) {
   r.readAsText(file);
 }
 function clearAll() {
+  state.poolAdjustments = [];
   state.income = []; state.expenses = []; state.distributions = [];
   save();
 }

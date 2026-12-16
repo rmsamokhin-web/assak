@@ -328,7 +328,32 @@
   #tax-dialog .field input {width:100%}
   #tax-dialog .btn:disabled {opacity:.45;cursor:not-allowed}
   #tax-dialog #tax-preview .yellow {color:var(--yellow)}
-  </style>
+  #tab-analytics {--soft:#a0aec5; font-variant-numeric:tabular-nums}
+#tab-analytics .ar {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#tab-analytics h2 {font-size:23px;letter-spacing:-.7px}
+#tab-analytics h3 {font-size:16px;letter-spacing:-.3px}
+#tab-analytics .panel {background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;min-width:0}
+#tab-analytics button,#tab-analytics select {font:inherit;color:inherit;cursor:pointer;background:var(--surface2);padding:8px 13px;border:1px solid var(--border);border-radius:8px}
+#tab-analytics button:hover {border-color:var(--accent)}
+#tab-analytics .metrics,#tab-analytics .breakdown {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+#tab-analytics .breakdown {grid-template-columns:1.9fr 1fr}
+#tab-analytics .feature {background:linear-gradient(115deg,#143630,#17272c);border-color:#235548}
+#tab-analytics .value {display:block;font-size:clamp(18px,2vw,29px);letter-spacing:-.7px;margin:10px 0;overflow-wrap:anywhere}
+#tab-analytics small {font-size:12px;color:var(--soft);line-height:1.55}
+#tab-analytics .track {height:9px;display:flex;gap:3px;overflow:hidden;border-radius:4px;margin:14px 0}
+#tab-analytics .dot {display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+#tab-analytics .line {font-size:13px;margin:9px 0}
+#tab-analytics .line b {margin-left:auto}
+#tab-analytics .plot {height:268px;margin-top:18px}
+#tab-analytics .divider {border-top:1px solid var(--border);margin:18px 0}
+@media(max-width:900px){
+ #tab-analytics .metrics {grid-template-columns:1fr 1fr;gap:8px}
+ #tab-analytics .breakdown {grid-template-columns:1fr}
+ #tab-analytics .panel {padding:13px}
+ #tab-analytics .plot {height:218px}
+ header:has(.tab.active[onclick*="analytics"]) {flex-wrap:wrap;padding:12px;gap:6px}
+}
+</style>
 </head>
 <body>
 
@@ -518,29 +543,6 @@
 
   <!-- TAB: АНАЛИТИКА -->
   <div id="tab-analytics" class="tab-page" style="display:none">
-    <!-- ОБЩИЕ ПЛАШКИ -->
-    <div class="cards" id="analytics-cards"></div>
-
-    <!-- ПЕРЕКЛЮЧАТЕЛЬ ГОДА -->
-    <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-top:14px">
-      <button class="btn ghost sm" onclick="changeAnalyticsYear(-1)">‹</button>
-      <div id="analytics-year-label" style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:600;min-width:56px;text-align:center"></div>
-      <button class="btn ghost sm" onclick="changeAnalyticsYear(1)">›</button>
-    </div>
-
-    <!-- ДИАГРАММА -->
-    <div class="ms" style="margin-top:14px">
-      <div class="ms-title">📊 Доходы и расходы по месяцам</div>
-      <div id="analytics-chart-empty" style="text-align:center;color:var(--muted);padding:30px 0;display:none">Пока нет данных для отображения</div>
-      <div style="padding:16px 8px;height:280px;max-width:760px;margin:0 auto"><canvas id="analytics-chart-canvas"></canvas></div>
-    </div>
-
-    <!-- ЧИСТЫЙ ДОХОД НА КАЖДОГО -->
-    <div class="ms" style="margin-top:14px">
-      <div class="ms-title">💵 Чистый доход на каждого</div>
-      <div id="analytics-net-chart-empty" style="text-align:center;color:var(--muted);padding:30px 0;display:none">Пока нет данных для отображения</div>
-      <div style="padding:16px 8px;height:220px;max-width:760px;margin:0 auto"><canvas id="analytics-net-chart-canvas"></canvas></div>
-    </div>
   </div>
 
 </div>
@@ -976,143 +978,74 @@ function toDative(name) {
 
 // ═══ TAB ═══
 // ═══ ANALYTICS ═══
-let _chartMain = null;
-let _chartNet = null;
+let _chartMain;
 let _analyticsYear = new Date().getFullYear();
-
+let reportMonth = 0;
 function changeAnalyticsYear(delta) {
   _analyticsYear += delta;
   renderAnalytics();
 }
-
 function renderAnalytics() {
-  const s = calc();
-  renderCards(s);
-
-  // Группируем ВСЮ историю по месяцам с разбивкой ФЛ/ЮЛ
-  const monthData = {};
-  for (const i of state.income) {
-    const mk = monthKey(i.date);
-    if (!monthData[mk]) monthData[mk] = { fl: 0, ul: 0, exp: 0 };
-    if (i.category === 'ul') monthData[mk].ul += i.amount;
-    else monthData[mk].fl += i.amount;
+  const box = document.getElementById('tab-analytics');
+  const months = MONTH_NAMES_RU.map(name=>({name,income:0,expense:0,ul:0,cash:0,ruslan:0,ilnur:0,count:0,items:0}));
+  for (const [type,rows] of [['income',state.income],['expense',state.expenses]]) {
+    for (const row of rows) {
+      const [year,month] = monthKey(row.date).split('-').map(Number);
+      const m = months[month-1];
+      if (year !== _analyticsYear || !m) continue;
+      const n = kop(row.amount);
+      m[type] += n;
+      m.items++;
+      if (type==='income') {
+        m.count++;
+        if (row.category==='ul') m.ul+=n;
+        m[['ruslan','ilnur'].includes(row.form)?row.form:'cash']+=n;
+      }
+    }
   }
-  for (const e of state.expenses) {
-    const mk = monthKey(e.date);
-    if (!monthData[mk]) monthData[mk] = { fl: 0, ul: 0, exp: 0 };
-    monthData[mk].exp += e.amount;
+  const selected = reportMonth ? [months[reportMonth-1]] : months;
+  const sum = key => selected.reduce((s,m)=>s+m[key],0);
+  const inc=sum('income'), exp=sum('expense'), net=inc-exp;
+  const money = n=>fmt(rub(n));
+  const pct = n=>inc ? (100*n/inc).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%' : '—';
+  const green='#46d6a1', coral='#ff8b79', blue='#829eff', violet='#ba9afa';
+  const dot = color=>`<i class="dot" style="background:${color}"></i>`;
+  const metric = (title,n,detail,highlight=false)=>`<div class="panel ${highlight?'feature':''}"><span>${title}</span><b class="value" style="color:${n<0?coral:highlight?green:'inherit'}">${money(n)}</b><small>${detail}</small></div>`;
+  function composition(title,data) {
+    return `<h3>${title}</h3><div class="track">${data.filter(d=>d[1]).map(([,value,c])=>`<span style="background:${c};flex:${value}"></span>`).join('')}</div>`+
+      data.map(([label,value,c])=>`<div class="ar line"><span>${dot(c)}${label}</span><b>${money(value)}</b><small>${pct(value)}</small></div>`).join('');
   }
-
-  const hasAnyData = state.income.length > 0 || state.expenses.length > 0;
-
-  const mainWrap = document.getElementById('analytics-chart-canvas').closest('div');
-  const mainEmpty = document.getElementById('analytics-chart-empty');
-  const netWrap = document.getElementById('analytics-net-chart-canvas').closest('div');
-  const netEmpty = document.getElementById('analytics-net-chart-empty');
-  const yearLabel = document.getElementById('analytics-year-label');
-  if (yearLabel) yearLabel.textContent = _analyticsYear;
-
-  if (_chartMain) { _chartMain.destroy(); _chartMain = null; }
-  if (_chartNet) { _chartNet.destroy(); _chartNet = null; }
-
-  if (!hasAnyData) {
-    mainWrap.style.display = 'none'; mainEmpty.style.display = 'block';
-    netWrap.style.display = 'none'; netEmpty.style.display = 'block';
+  _chartMain?.destroy();
+  box.innerHTML = `<div class="ar"><h2>Финансовый обзор</h2><div class="ar">
+    <select aria-label="Период" onchange="reportMonth=Number(this.value);renderAnalytics()">${['Весь год',...MONTH_NAMES_RU].map((m,i)=>`<option value="${i}" ${reportMonth===i?'selected':''}>${m}</option>`).join('')}</select>
+    <button aria-label="Предыдущий год" onclick="changeAnalyticsYear(-1)">‹</button><b>${_analyticsYear}</b><button aria-label="Следующий год" onclick="changeAnalyticsYear(1)">›</button></div></div>`;
+  if (!sum('items')) {
+    box.insertAdjacentHTML('beforeend','<p class="panel" style="margin-top:20px">За этот период операций нет. Выберите другой месяц или год.</p>');
     return;
   }
-  mainWrap.style.display = 'block'; mainEmpty.style.display = 'none';
-  netWrap.style.display = 'block'; netEmpty.style.display = 'none';
-
-  // Фиксированная сетка из 12 месяцев выбранного года — ширина столбиков не зависит
-  // от того, сколько месяцев реально заполнено данными.
-  const yearKeys = [];
-  for (let m = 1; m <= 12; m++) {
-    yearKeys.push(_analyticsYear + '-' + String(m).padStart(2, '0'));
-  }
-  const labels = yearKeys.map(mk => MONTH_NAMES_RU[parseInt(mk.split('-')[1], 10) - 1].slice(0, 3));
-  const yd = mk => monthData[mk] || { fl: 0, ul: 0, exp: 0 };
-
-  const gridColor = 'rgba(148,163,184,0.12)';
-  const tickColor = '#64748b';
-  const fontFamily = "'Inter', system-ui, sans-serif";
-
-  // ═══ Доходы по месяцам (один столбик, детали — в тултипе) ═══
-  const ctxMain = document.getElementById('analytics-chart-canvas').getContext('2d');
-  _chartMain = new Chart(ctxMain, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        { label: 'Доход', data: yearKeys.map(k => yd(k).fl + yd(k).ul), backgroundColor: '#34d399', borderRadius: 4,
-          maxBarThickness: 32, barPercentage: 0.6, categoryPercentage: 0.8 }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: { duration: 500, easing: 'easeOutQuart' },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#1e2436', borderColor: '#2a3048', borderWidth: 1,
-          titleColor: '#e2e8f0', bodyColor: '#e2e8f0', padding: 10, cornerRadius: 6,
-          callbacks: {
-            label: c => {
-              const d = yd(yearKeys[c.dataIndex]);
-              return [
-                'Доход: ' + fmt(d.fl + d.ul),
-                '  ФЛ: ' + fmt(d.fl),
-                '  ЮЛ: ' + fmt(d.ul),
-                'Расход: ' + fmt(d.exp)
-              ];
-            }
-          }
-        }
-      },
-      scales: {
-        x: { grid: { display: false }, ticks: { color: tickColor, font: { family: fontFamily, size: 11 } } },
-        y: { grid: { color: gridColor }, border: { display: false },
-          ticks: { color: tickColor, font: { family: fontFamily, size: 10 }, callback: v => fmtChart(v) } }
-      }
-    }
-  });
-
-  // ═══ Чистый доход на каждого ═══
-  const netData = yearKeys.map(k => (yd(k).fl + yd(k).ul - yd(k).exp) / 2);
-  const ctxNet = document.getElementById('analytics-net-chart-canvas').getContext('2d');
-  _chartNet = new Chart(ctxNet, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [{
-        label: 'Чистый доход на каждого',
-        data: netData,
-        backgroundColor: netData.map(v => v >= 0 ? '#34d399' : '#f87171'),
-        borderRadius: 4,
-        maxBarThickness: 32, barPercentage: 0.6, categoryPercentage: 0.8
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: { duration: 500, easing: 'easeOutQuart' },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#1e2436', borderColor: '#2a3048', borderWidth: 1,
-          titleColor: '#e2e8f0', bodyColor: '#e2e8f0', padding: 10, cornerRadius: 6,
-          callbacks: { label: c => fmt(c.parsed.y) }
-        }
-      },
-      scales: {
-        x: { grid: { display: false }, ticks: { color: tickColor, font: { family: fontFamily, size: 11 } } },
-        y: { grid: { color: gridColor }, border: { display: false },
-          ticks: { color: tickColor, font: { family: fontFamily, size: 10 }, callback: v => fmtChart(v) } }
-      }
-    }
-  });
+  box.insertAdjacentHTML('beforeend',`<div class="metrics">
+    ${metric('Чистый доход',net,inc?'Маржа · '+pct(net):'Доходы за вычетом расходов',true)}
+    ${metric('Доходы',inc,'Поступлений · '+sum('count'))}
+    ${metric('Расходы',exp,inc?pct(exp)+' от доходов':'Нет поступлений')}
+    ${metric('На каждого',Math.round(net/2),'Расчётная доля · 50%')}
+    </div><div class="breakdown"><div class="panel">
+    <div class="ar"><h3>Динамика за ${_analyticsYear} год</h3><small>${dot(blue)}Доходы　${dot(coral)}Расходы　${dot(green)}Чистый доход</small></div>
+    <div class="plot"><canvas id="year-plot"></canvas></div>
+    <small>Нажмите на месяц, чтобы увидеть его показатели.</small></div>
+    <div class="panel">${composition('Кто платил',[['Физлица',inc-sum('ul'),blue],['Юрлица',sum('ul'),violet]])}
+    <div class="divider"></div>${composition('Куда поступили деньги',[['Наличные',sum('cash'),green],['Счёт · '+state.p1,sum('ruslan'),blue],['Счёт · '+state.p2,sum('ilnur'),violet]])}</div></div>
+    <small>Доля на каждого — половина чистого дохода до взносов в общак и взаимозачётов. Фактические выплаты смотрите в журнале распределений.</small>`);
+  const series=(label,color,fn)=>({label,backgroundColor:color,borderColor:color,borderRadius:4,maxBarThickness:22,data:months.map(m=>m.items?rub(fn(m)):null)});
+  _chartMain=new Chart(document.getElementById('year-plot'),{type:'bar',data:{
+    labels:months.map(m=>m.name.slice(0,3)),datasets:[
+      {...series('Чистый доход',green,m=>m.income-m.expense),type:'line',pointRadius:3,borderWidth:2},
+      series('Доходы',blue,m=>m.income),series('Расходы',coral,m=>m.expense)]},
+    options:{animation:false,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      onClick:(_,items)=>{if(items.length){reportMonth=items[0].index+1;requestAnimationFrame(renderAnalytics)}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.label+' · '+fmt(c.raw)}}},
+      scales:{x:{grid:{display:false},ticks:{color:c=>reportMonth===c.index+1?'#fff':'#a0aec5'}},
+      y:{beginAtZero:true,grid:{color:'#2a3048'},ticks:{color:'#a0aec5',callback:n=>(n/1000).toLocaleString('ru-RU')+' тыс.'}}}}});
 }
-
 function switchTab(name, btn) {
   document.querySelectorAll('.tab-page').forEach(p => p.style.display = 'none');
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
@@ -1795,8 +1728,7 @@ function renderCards(s) {
   `;
   const mainEl = document.getElementById('summary-cards');
   if (mainEl) mainEl.innerHTML = html;
-  const anEl = document.getElementById('analytics-cards');
-  if (anEl) anEl.innerHTML = html;
+  if (document.getElementById('tab-analytics').style.display === 'block') renderAnalytics();
 }
 
 function _showJournal(which) {

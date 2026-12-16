@@ -427,6 +427,39 @@ button,.card,.ms-block,td{transition:background-color .2s ease,color .2s ease,bo
 #million-caption{line-height:1.55;max-width:275px;margin:0 auto 24px;color:#c1cde0}
 #million .btn{padding:10px 24px;border-radius:10px}
   #journal-pool-wrap .journal-head{flex-wrap:wrap}
+/* Сезонное оформление */
+.winter {--surface:#18252f;--surface2:#1d303b;--border:#a5d6e018;--accent:#9accf3;--bg:#0e1925}
+.winter,.winter .pw-screen{background:radial-gradient(ellipse at 18% 0%,#1d454b,transparent 58%),radial-gradient(ellipse at 95% 18%,#213752,transparent 52%),#0d1826;background-attachment:fixed}
+.winter header{background:#12232efa;border-color:#cbe9ff24}
+.winter header h1,.winter .pw-box h2{color:#ffe3ab}
+.winter .main{position:relative}
+.winter .pw-box{position:relative;background:linear-gradient(155deg,#1d3540,#14212f);box-shadow:0 24px 80px #040d1b73;border-color:#b4dce736;padding-top:24px}
+.winter .pw-btn{background:#9cdcc8;color:#112932}
+.winter .pw-box>div:first-child,.winter header>span:first-of-type{display:none}
+.winter .pw-screen{overflow:auto}
+.winter .pw-box{margin:auto}
+.winter .journal-head{background:linear-gradient(100deg,#74dbc30c,transparent)}
+.winter .month-tab.active,.winter .tab.active{background:#78d5bf17;color:#a6e7d4;border-color:#78d5bf33}
+.winter .card{background:linear-gradient(135deg,#d4f7ff06,transparent),var(--surface)}
+.winter .card::after{content:'';position:absolute;inset:0 16px auto;height:1px;background:linear-gradient(90deg,transparent,#c8f2ff42,transparent)}
+.festive{pointer-events:none;user-select:none;display:none}
+.winter .festive{display:block}
+.winter .evergreen{width:28px;height:32px;flex-shrink:0;margin:-5px -5px -5px -7px}
+.winter .pw-box .evergreen{width:59px;height:68px;margin:0 auto 10px;filter:drop-shadow(0 0 14px #9edbd32e)}
+.winter .lights{position:absolute;top:100%;left:0;right:0;height:22px;background-repeat:repeat-x;background-size:300px 22px}
+.winter .pw-screen>.lights{position:fixed;top:0}
+.winter .snowfield{position:fixed;inset:0;overflow:hidden}
+.snowfield i{position:absolute;top:0;background:#f0faff;border-radius:100%;box-shadow:0 0 4px #bdeaff77;animation:snowfall linear infinite}
+@keyframes snowfall{from{transform:translate(0,-12px)}to{transform:translate(38px,103vh)}}
+.winter .woods{position:absolute;bottom:0;width:100%;height:min(32vh,300px);background-position:bottom center;background-size:auto 100%}
+@media(prefers-reduced-motion:reduce){.snowfield i{display:none}}
+@media(max-width:640px){
+ .winter header{flex-wrap:wrap;padding:10px 13px;gap:10px}
+ .winter .tabs{margin-left:auto}
+ .winter .main{padding-top:23px}
+ .winter .lights{background-size:230px 17px}
+ .winter .pw-box{padding:20px;max-width:90vw}
+}
 </style>
 </head>
 <body>
@@ -3086,6 +3119,83 @@ function toArray(val) {
   // Firebase объект с числовыми ключами → массив
   return Object.values(val);
 }
+</script>
+<script>
+(() => {
+  const tree = `<svg class="festive evergreen" aria-hidden="true" viewBox="0 0 60 70">
+    <path d="M27 52h6v15h-6z" fill="#dbad73"/>
+    <path d="M30 18L4 58Q30 66 56 58Z" fill="#479887"/>
+    <path d="M30 11L9 43Q30 51 51 43Z" fill="#74c6af"/>
+    <path d="M30 9L15 30Q30 36 45 30Z" fill="#b0e8d1"/>
+    <path d="M14 48Q31 56 44 38M20 33Q31 40 41 29" stroke="#ffe1a3" stroke-width="1.6" fill="none"/>
+    <g fill="#ff9881"><circle cx="23" cy="39" r="2.6"/><circle cx="39" cy="54" r="2.6"/></g>
+    <path fill="#ffda86" d="M30 0L32.6 6L39 7L34 11L35.5 18L30 14L24.5 18L26 11L21 7L27.4 6Z"/>
+  </svg>`;
+  function svgBackground(view,content) {
+    return 'url("data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}">${content}</svg>`)+'")';
+  }
+  function decorate() {
+    const header = document.querySelector('header');
+    const login = document.querySelector('.pw-screen');
+    const box = document.querySelector('.pw-box');
+    header?.insertAdjacentHTML('afterbegin',tree);
+    box?.children[1].insertAdjacentHTML('beforebegin',tree);
+    const bulbs = ['#ffda88','#79dec4','#f69991','#a8ccff','#ffe2a3'];
+    let wire='<path d="M0 1q75 18 150 0q75 18 150 0" fill="none" stroke="#405b61" stroke-width="1.3"/>';
+    for(let i=0;i<10;i++){
+      const x=15+30*i, t=(x%150)/150, y=1+36*t*(1-t);
+      wire+=`<g transform="translate(${x} ${y}) rotate(${(t-.5)*36})" fill="${bulbs[i%5]}"><circle cy="5" r="7" opacity=".09"/><circle cy="5" r="4" opacity=".15"/><rect x="-1.6" width="3.2" height="3" fill="#527075"/><ellipse cy="5.6" rx="2.1" ry="3.1"/></g>`;
+    }
+    for (const host of [header,login]) {
+      if(!host) continue;
+      const lights=document.createElement('div');
+      lights.className='festive lights';
+      lights.style.backgroundImage=svgBackground('0 0 300 22',wire);
+      host.append(lights);
+    }
+    const snow=document.createElement('div');
+    snow.className='festive snowfield';
+    snow.setAttribute('aria-hidden','true');
+    for(let i=0;i<70;i++){
+      const flake=document.createElement('i');
+      const size=1+Math.random()*2.5;
+      flake.style.cssText=`left:${Math.random()*104-4}%;width:${size}px;height:${size}px;opacity:${size/6};animation-duration:${41-size*7}s;animation-delay:-${Math.random()*40}s`;
+      snow.append(flake);
+    }
+    document.body.prepend(snow);
+    if(login){
+      const layer=snow.cloneNode(true);
+      const woods=document.createElement('div');
+      woods.className='woods';
+      let forest='';
+      for(const [count,color] of [[48,'#234052'],[34,'#182f41'],[22,'#0b1725']]){
+        for(let i=0;i<count;i++){
+          const x=i*1200/count, scale=(.55+.45*Math.cos(x*Math.PI/600))*(.45+Math.random()*.55)+.15;
+          const pine=`<path transform="translate(${x} 242) scale(${scale})" fill="${color}" d="M0-202L-32-127L-17-133L-47-76L-28-81L-66 0H66L28-81L47-76L17-133L32-127Z"/>`;
+          forest+=pine;
+          if(x<80) forest+='<g transform="translate(1200 0)">'+pine+'</g>';
+          if(x>1120) forest+='<g transform="translate(-1200 0)">'+pine+'</g>';
+        }
+      }
+      woods.style.backgroundImage=svgBackground('0 0 1200 240',forest);
+      layer.prepend(woods);
+      login.prepend(layer);
+    }
+  }
+  let timer;
+  function refreshSeason() {
+    const now=new Date();
+    const month=now.getMonth(), day=now.getDate();
+    const active=(month===11 && day>=10) || (month===0 && day<=15);
+    if(active && !document.querySelector('.snowfield')) decorate();
+    document.body.classList.toggle('winter',active);
+    clearTimeout(timer);
+    timer=setTimeout(refreshSeason,new Date(now.getFullYear(),month,day+1)-now+100);
+  }
+  refreshSeason();
+  document.addEventListener('visibilitychange',refreshSeason);
+  window.addEventListener('pageshow',refreshSeason);
+})();
 </script>
 </body>
 </html>

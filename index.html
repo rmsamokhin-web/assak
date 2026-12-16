@@ -353,14 +353,84 @@
  #tab-analytics .plot {height:218px}
  header:has(.tab.active[onclick*="analytics"]) {flex-wrap:wrap;padding:12px;gap:6px}
 }
+:root{--bg:#11141c;--surface:#1a1e29;--surface2:#202533;--border:#ffffff10;--muted:#a0abc1;--text:#e2e7f2;--accent:#a1b9ff;--green:#73dcbc;--red:#fa9a9f;--yellow:#f0c482;--p1:#a1b9ff}
+body{font-variant-numeric:tabular-nums;background:radial-gradient(ellipse at 48% -15%,#202638,transparent 58%) fixed,var(--bg);font-size:13px}
+header{background:#191d28e8;padding-block:11px}
+.tab,.month-tab,.btn,.undo-btn,.edit-btn,.field input,.field select{border-radius:8px}
+.tab.active,.month-tab.active{background:#91adff20;color:#b9caff;border-color:#94b1ff25}
+.tab:not(.active):hover,.month-tab:not(.active):hover{background:#ffffff09;color:#e3e9ff;border-color:transparent}
+.month-tab{background:transparent;border-color:transparent;padding:5px 11px;font-size:12px}
+.cards{gap:10px;margin-bottom:10px}
+.card,.section,#debt-balance-block .ms-block,.modal{border-radius:14px;box-shadow:0 6px 20px #0000000c}
+.card{position:relative;background:linear-gradient(125deg,#ffffff03,transparent),var(--surface);padding:13px 15px}
+.card .lbl,#debt-balance-block .ml,th{text-transform:none!important;letter-spacing:0!important;font-size:12px!important;font-weight:500}
+.card .val{font:620 19px Inter,sans-serif;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.card .sub{line-height:1.4;font-size:11px}
+.card svg{position:absolute;right:14px;top:14px;width:16px;height:16px;opacity:.85}
+.card[onclick]:hover,#debt-balance-block .ms-block:hover{background-color:#242a39;border-color:#ffffff20}
+#debt-balance-block .ms{margin:0!important}
+#debt-balance-block .ms-block{padding:10px 15px;background:#1e2330}
+#debt-balance-block .mv{font:600 13px Inter,sans-serif}
+.journal-head{border:none;padding:15px 18px 12px}
+.journal-title{font-size:14px;font-weight:570;display:flex;align-items:center;gap:8px}
+.journal-title svg{color:var(--accent)}
+.badge{background:#a5baff12;color:#afbfdf;font:500 11px Inter}
+#month-tabs{padding:0 12px 11px!important;margin:0!important;gap:3px!important}
+th{font-size:11px!important;background:#ffffff03}
+.group-header td{background:transparent!important;border-top:none!important;border-bottom:1px solid #ffffff0c;cursor:pointer}
+.group-header td:first-child{letter-spacing:0!important;font-size:12px!important}
+.group-header:hover td{background:#97b5ff0b!important}
+.group-header td:first-child>span:nth-child(2){display:inline-flex;align-items:center;gap:8px;min-width:276px;vertical-align:middle}
+.group-header td:first-child>span:last-child{font-weight:500}
+.group-header svg{color:#97addc}
+.undo-btn,.edit-btn{font-size:12px;color:#aab6cd;border:1px solid transparent;padding:4px 8px;white-space:nowrap}
+.undo-btn{color:#d39da8}
+.undo-btn:hover{color:#ffb4ba;background:#ff889014}
+.edit-btn:hover{background:#97b5ff14;color:#b9cdff}
+.btn:not(.ghost):not(.green-btn){background:#526aa9}
+button,.card,.ms-block,td{transition:background-color .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease}
+.group-member,.group-result,.modal-overlay.open .modal,dialog[open]{animation:appear .2s ease-out}
+@keyframes appear{from{opacity:0;transform:translateY(3px)}}
+@media(max-width:850px){header{flex-wrap:wrap;gap:6px;padding:10px}.main{padding:14px 10px}.section{overflow:auto}.card svg{display:none}.card{padding:10px}.card .val{font-size:16px}#debt-balance-block{grid-template-columns:1fr!important}.group-header td:first-child>span:nth-child(2){min-width:0}.group-header td:first-child{min-width:280px}.group-header td{padding-inline:7px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.group-header .undo-btn svg{color:inherit;vertical-align:-2px;width:13px;height:13px}.undo-btn{color:#c6a4ae}.card .sub{ text-wrap:balance }
+.scroll-journal{overflow:auto}
+#journal-main-wrap .section{overflow:hidden}
+#month-tabs{padding:10px 12px!important;border-top:1px solid var(--border)}
+#history-fold summary{display:flex;align-items:center;gap:9px;cursor:pointer;background:#9ab6ff09;padding:14px 18px;font-weight:560;transition:background .2s}
+#history-fold summary:hover{background:#9ab6ff14}
+#history-fold summary::before{content:'';width:6px;height:6px;border:solid var(--accent);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s;margin-right:4px}
+#history-fold[open] summary::before{transform:rotate(45deg)}
+#history-period{margin-left:auto;color:var(--muted);font-size:12px;font-weight:400}
+#period-report{padding:17px 18px;border-top:1px solid var(--border)}
+.period-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.period-grid section{background:#ffffff03;border:1px solid var(--border);border-radius:11px;padding:8px 14px}
+.period-grid p{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:6px 0;flex-wrap:wrap}
+.period-grid b{color:var(--text);font-size:13px;font-weight:570}
+.period-grid section:first-child p:first-child b{color:var(--green)}
+.period-grid section:first-child p:last-child b{color:var(--red)}
+#journal-tbody .empty{padding:14px}
+@media(max-width:930px){.period-grid{grid-template-columns:1fr}}
+#sync-alert {position:fixed;right:16px;bottom:16px;z-index:980;width:min(390px,calc(100vw - 32px));padding:17px;border-radius:14px;background:#38232c;border:1px solid #d07483;color:#fff0ef;box-shadow:0 12px 45px #0007}
+#sync-alert strong {font-size:15px}
+#sync-alert p {margin:7px 0;line-height:1.55}
+#sync-alert button {margin:5px 4px 0 0;padding:7px 9px}
+#sync-alert .ghost {color:#ffd7db;border-color:#985e6b}
+#sync-alert [hidden]{display:none}
 </style>
 </head>
 <body>
+<aside id="sync-alert" role="alert" hidden>
+  <strong></strong><p></p>
+  <button class="btn sm" id="sync-retry" onclick="retrySync()">Повторить</button>
+  <button class="btn sm ghost" id="sync-export" onclick="exportData()">Скачать копию</button>
+  <button class="btn sm ghost" id="sync-reload" onclick="acceptRemote()">Загрузить из базы</button>
+</aside>
 
 <!-- PASSWORD SCREEN -->
 <div class="pw-screen active" id="pw-screen">
   <div class="pw-box">
-    <div style="font-size:36px;margin-bottom:12px">⚖️</div>
+    <div style="font-size:36px;margin-bottom:12px"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17 M7 21h10 M3 6h18 M5 6l-4 9q4 5 8 0z M19 6l-4 9q4 5 8 0z"/></svg></div>
     <h2 id="pw-title">Юр. Касса</h2>
     <p id="pw-subtitle">Введите пароль для входа</p>
     <input class="pw-input" type="password" id="pw-input"
@@ -375,7 +445,7 @@
 </div>
 
 <header>
-  <span>⚖️</span>
+  <span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17 M7 21h10 M3 6h18 M5 6l-4 9q4 5 8 0z M19 6l-4 9q4 5 8 0z"/></svg></span>
   <h1>Юр. Касса</h1>
   <span class="sync-dot loading" id="sync-dot" title="Подключение..."></span>
   <nav class="tabs">
@@ -424,20 +494,26 @@
   <div id="journal-main-wrap">
   <div class="section">
     <div class="journal-head">
-      <span class="journal-title">📋 Журнал операций</span>
+      <span class="journal-title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z M9 9h6 M9 14h6"/></svg>Журнал операций</span>
       <span class="badge" id="journal-count">0</span>
     </div>
-    <div id="month-tabs" style="display:flex;gap:6px;padding:0 18px 12px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:4px"></div>
+    <div class="scroll-journal">
     <table>
       <thead><tr>
         <th>Дата</th><th>Тип</th><th>Сумма</th><th>Описание</th><th>Детали</th><th></th>
       </tr></thead>
       <tbody id="journal-tbody"></tbody>
-    </table>
+    </table></div>
     <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end">
       <button id="clear-selection" class="edit-btn" hidden onclick="selectedRows.clear();renderJournal()">Снять выбор</button>
       <button id="start-split" class="btn green-btn sm" onclick="openDistModal()">Распределить все</button>
     </div>
+    <div id="month-tabs" style="display:flex;gap:6px;padding:0 18px 12px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:4px"></div>
+    <details id="history-fold">
+      <summary>Распределения <span class="badge" id="history-count"></span><span id="history-period"></span></summary>
+      <div class="scroll-journal"><table><tbody id="history-rows"></tbody></table></div>
+    </details>
+    <div id="period-report"></div>
   </div>
   </div>
 
@@ -531,10 +607,6 @@
   </div>
 
   <div class="settings-row">
-    <div class="field"><label>Имя партнёра 1</label><input type="text" id="name-p1" placeholder="Иванов"></div>
-    <div class="field"><label>Имя партнёра 2</label><input type="text" id="name-p2" placeholder="Петров"></div>
-    <button class="btn ghost" onclick="saveSettings()">Сохранить имена</button>
-    <div class="divider"></div>
     <button class="btn ghost" style="color:var(--red);border-color:var(--red)" onclick="if(confirm('Удалить ВСЕ данные?'))clearAll()">🗑 Очистить всё</button>
     <button class="btn ghost" id="pw-settings-link" style="display:none" onclick="pwChangeMode()">🔑 Изменить пароль</button>
   </div>
@@ -621,7 +693,7 @@
 
   <!-- MODAL 2: экран проверки -->
   <div class="modal" id="modal2" style="display:none">
-    <h2>📋 Итог распределения</h2>
+    <h2><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z M9 9h6 M9 14h6"/></svg>Итог распределения</h2>
 
     <div class="ms">
       <div class="ms-title">Дата распределения</div>
@@ -743,6 +815,7 @@ function resetSessionTimer() {
     document.getElementById('tax-dialog').close();
     document.getElementById('dist-editor').close();
     _authenticated = false;
+    stopSync();
     closeDistModal();
     selectedRows.clear();
     firebase.auth().signOut().catch(()=>{});
@@ -814,7 +887,7 @@ async function pwSubmit() {
   }
 }
 
-let _fbSyncStarted = false;
+
 
 function pwUnlock() {
   _authenticated = true;
@@ -823,10 +896,7 @@ function pwUnlock() {
   const el = document.getElementById('pw-settings-link');
   if (el) el.style.display = 'inline-block';
   resetSessionTimer();
-  if (!_fbSyncStarted) {
-    _fbSyncStarted = true;
-    startFirebaseSync();
-  }
+  startFirebaseSync();
   renderAll();
 }
 
@@ -884,7 +954,7 @@ let state = {
   manualDebts: []
 };
 
-let _useFirebase = true;
+
 
 function load() {
   state.p1 = state.p1 || 'Руслан';
@@ -924,18 +994,139 @@ function undoAction() {
   if (btn) btn.style.display = _history.length > 0 ? 'inline-block' : 'none';
 }
 
+// Firebase опускает пустые массивы и null, порядок полей при чтении может меняться.
+function dbKey(value) {
+  function normalize(v) {
+    if (v == null || typeof v !== 'object') return v;
+    const entries = Object.keys(v).sort().map(k=>[k,normalize(v[k])]).filter(([,x])=>x!=null);
+    return entries.length ? Object.fromEntries(entries) : null;
+  }
+  return JSON.stringify(normalize(value));
+}
+const pendingKey = 'legalcassa_pending_v1';
+let pending = null, baseKey, writing = false, online = false, ready = false;
+let problem = '', slow = false, waitTimer, volatileCopy = false;
+let latestRemote, listener = null;
+let remoteVersion = 0;
+
+function showSync() {
+  const panel = document.getElementById('sync-alert');
+  const message = problem || (!online ? 'Нет соединения с Firebase' :
+    slow ? (pending ? 'Запись не подтверждена' : 'Нет ответа от базы') : '');
+  const loading = !!pending || !ready || !online;
+  setSyncDot(message && (slow || ready || pending || problem) ? 'err' : loading ? 'loading' : 'ok');
+  panel.hidden = !_authenticated || !message || !(slow || ready || pending || problem);
+  document.querySelector('.main').inert = !ready || !!problem;
+  if (problem) {
+    document.getElementById('tax-dialog').close();
+    document.getElementById('dist-editor').close();
+    closeDistModal();
+    closePayModal();
+  }
+  document.querySelector('.header-actions').inert = !ready || !!problem;
+  if (panel.hidden) return;
+  panel.querySelector('strong').textContent = message;
+  panel.querySelector('p').textContent = pending
+    ? (volatileCopy ? 'Правки только в этой вкладке. Скачайте копию перед закрытием. ' : 'Правки сохранены в браузере. ')
+      + (problem ? 'Запись остановлена. Скачайте копию для сверки.' : 'Ждём подтверждения записи от Firebase.')
+    : ready ? 'Показанные данные могут быть устаревшими.' : 'Ожидаем данные кассы. Редактирование пока недоступно.';
+  document.getElementById('sync-retry').hidden = writing || !problem;
+  document.getElementById('sync-export').hidden = !pending;
+  document.getElementById('sync-reload').hidden = !pending || !problem || !ready || !online;
+}
+
+function armWait() {
+  clearTimeout(waitTimer);
+  slow = false;
+  waitTimer = setTimeout(()=>{ slow = true; showSync(); },5000);
+}
+
+function keepPending() {
+  try {
+    localStorage.setItem(pendingKey,JSON.stringify(pending));
+    volatileCopy = false;
+  } catch { volatileCopy = true; }
+}
+
 function save(snapshot) {
   if (snapshot !== null) pushHistory(snapshot);
-  if (_useFirebase) {
-    setSyncDot('loading');
-    db.ref('kassa').set(state)
-      .then(() => { setSyncDot('ok'); localStorage.setItem('legalcassa_backup', JSON.stringify(state)); })
-      .catch(() => { setSyncDot('err'); localStorage.setItem('legalcassa_backup', JSON.stringify(state)); });
-  } else {
-    localStorage.setItem('legalcassa_backup', JSON.stringify(state));
-    setSyncDot('ok');
+  const data = JSON.parse(JSON.stringify(state));
+  pending = {base:pending ? pending.base : baseKey, data, sent:pending?.sent};
+  keepPending();
+  if (!writing && !slow) armWait();
+  showSync();
+  flushChanges();
+}
+
+async function flushChanges() {
+  if (!pending || writing || !ready || !online || problem || !_authenticated) return;
+  const data = pending.data;
+  const key = dbKey(data);
+  const expected = pending.base;
+  const previous = pending.sent;
+  const startVersion = remoteVersion;
+  pending.sent = key;
+  keepPending();
+  writing = true;
+  try {
+    // Не затираем изменения другого клиента. Локальные события не считаем подтверждением.
+    const result = await db.ref('kassa').transaction(current=>{
+      const actual = dbKey(current);
+      if (actual===expected || actual===key || actual===previous) return data;
+      return undefined;
+    },undefined,false);
+    if (!result.committed) {
+      problem = 'В базе другая версия кассы';
+      return;
+    }
+    baseKey = key;
+    if (pending.data === data) {
+      pending = null;
+      clearTimeout(waitTimer);
+      slow = false;
+      try {
+        if (dbKey(JSON.parse(localStorage.getItem(pendingKey))?.data)===key) localStorage.removeItem(pendingKey);
+        localStorage.setItem('legalcassa_confirmed_v1',JSON.stringify(data));
+      } catch {}
+      if (ready && remoteVersion !== startVersion && dbKey(latestRemote)!==key) useRemote(latestRemote);
+      else latestRemote = data;
+    } else {
+      pending.base = key;
+      keepPending();
+      armWait();
+    }
+  } catch (error) {
+    console.error('Firebase write',error);
+    problem = 'Ошибка записи в Firebase';
+  } finally {
+    writing = false;
+    showSync();
+    if (pending && !problem) flushChanges();
   }
 }
+
+function retrySync() {
+  if (writing) return;
+  problem = '';
+  if (!ready) startFirebaseSync();
+  else { armWait(); showSync(); flushChanges(); }
+}
+
+function acceptRemote() {
+  if (writing || !ready || !online || !problem || !pending) return;
+  if (!confirm('Отказаться от несохранённых правок и открыть версию из базы? Сначала скачайте копию.')) return;
+  try {
+    if (dbKey(JSON.parse(localStorage.getItem(pendingKey))?.data)===dbKey(pending.data)) localStorage.removeItem(pendingKey);
+  } catch {}
+  pending = null;
+  problem = '';
+  useRemote(latestRemote);
+  showSync();
+}
+
+window.addEventListener('beforeunload',event=>{
+  if (pending) { event.preventDefault(); event.returnValue = ''; }
+});
 function today() { return new Date().toISOString().slice(0,10); }
 function fmt(n) {
   if (!n && n !== 0) return '0 ₽';
@@ -1681,7 +1872,7 @@ function renderAll() {
   renderExpJournal();
   renderDebtBalance();
   syncExpWho();
-  syncSettingsNames();
+
 }
 
 function syncExpWho() {
@@ -1691,37 +1882,30 @@ function syncExpWho() {
   if (debtorSel) { debtorSel.options[0].text = state.p1; debtorSel.options[1].text = state.p2; }
 }
 
-function syncSettingsNames() {
-  const n1 = document.getElementById('name-p1');
-  const n2 = document.getElementById('name-p2');
-  if (n1) n1.value = state.p1;
-  if (n2) n2.value = state.p2;
-}
-
 function renderCards(s) {
   const html = `
     <div class="card" style="cursor:pointer" onclick="switchToMainJournal()" title="Нажмите для возврата к журналу операций">
-      <div class="lbl">Всего доходов</div>
+      <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--green)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5L5 19M5 7v12h12"/></svg>Доходы за всё время</div>
       <div class="val green">${fmt(s.totalInc)}</div>
       <div class="sub">${state.income.length} записей</div>
     </div>
     <div class="card">
-      <div class="lbl">Не поделено</div>
+      <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--yellow)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 1-0.01 0M12 6v6l4 2"/></svg>Не поделено</div>
       <div class="val yellow">${fmt(s.unsplitInc)}</div>
       <div class="sub">ждёт раздела</div>
     </div>
     <div class="card">
-      <div class="lbl">Поделено — итого</div>
+      <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8l-8-8M4 11V5h6M12 13l8-8M14 5h6v6"/></svg>Поделено — итого</div>
       <div class="val cp1">${fmt(s.splitInc)}</div>
       <div class="sub">${state.p1} · ${fmt(s.shares.p1)} / ${state.p2} · ${fmt(s.shares.p2)}</div>
     </div>
     <div class="card" style="cursor:pointer" onclick="switchToPoolJournal()" title="Нажмите для просмотра журнала общака">
-      <div class="lbl">Общак — баланс</div>
+      <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--green)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l15-3v4M3 6v14h18V7H3M21 11h-7v5h7"/></svg>Общак — баланс</div>
       <div class="val ${s.poolBalance>=0?'green':'red'}">${fmt(s.poolBalance)}</div>
-      <div class="sub">+${fmt(s.pooledInc)} −${fmt(s.poolExp)}</div>
+      <div class="sub">+${fmt(s.poolBalance+s.poolExp)} −${fmt(s.poolExp)}</div>
     </div>
     <div class="card" style="cursor:pointer" onclick="switchToExpJournal()" title="Нажмите для просмотра журнала расходов">
-      <div class="lbl">Всего расходов</div>
+      <div class="lbl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--red)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L19 5M7 5h12v12"/></svg>Расходы за всё время</div>
       <div class="val red">${fmt(s.totalExp)}</div>
       <div class="sub">${state.expenses.length} записей</div>
     </div>
@@ -1978,7 +2162,7 @@ function renderPersons(s) {
 }
 
 function renderDebt(s) {
-  let html = '<h3>⚖️ Взаиморасчёт</h3>';
+  let html = '<h3><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17 M7 21h10 M3 6h18 M5 6l-4 9q4 5 8 0z M19 6l-4 9q4 5 8 0z"/></svg> Взаиморасчёт</h3>';
   if (s.unsplitInc > 0) {
     html += `<div class="debt-row"><span>Нераспределённый доход</span><span class="mono yellow">${fmt(s.unsplitInc)}</span></div>`;
   }
@@ -2012,9 +2196,8 @@ function getAvailableMonths() {
   for (const dist of (state.distributions || [])) {
     if (dist && dist.ts) keys.add(monthKey(dist.ts));
   }
-  const now = new Date();
-  const curKey = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
-  keys.add(curKey);
+  for (const row of [...state.income,...state.expenses]) keys.add(monthKey(row.date));
+  keys.add(monthKey(today()));
   return [...keys].filter(k => k !== '0000-00').sort();
 }
 
@@ -2044,66 +2227,38 @@ function selectMonth(mk) {
 function renderJournal() {
   renderMonthTabs();
   const tbody = document.getElementById('journal-tbody');
-  const months = getAvailableMonths();
-  const isLastMonth = _selectedMonthKey === months[months.length - 1];
-
-  // collect all distribution member ids
-  const distIncIds = new Set(state.distributions.flatMap(d => d.incomeIds));
-  const distExpIds = new Set(state.distributions.flatMap(d => d.expenseIds));
-
-  // free (undistributed) entries — показываются только в последней (текущей) вкладке
-  const freeInc = isLastMonth ? state.income.filter(i => !distIncIds.has(i.id)) : [];
-  const freeExp = isLastMonth ? state.expenses.filter(e => !distExpIds.has(e.id) && e.who !== 'pool') : [];
-
-  const freeRows = [
-    ...freeInc.map(i => ({ ...i, kind: 'income' })),
-    ...freeExp.map(e => ({ ...e, kind: 'expense' }))
-  ].sort((a,b) => b.id - a.id);
-
-  const availableKeys = new Set(freeRows.filter(r => r.kind === 'income' ? r.status === 'unsplit' : ['p1','p2'].includes(r.who)).map(r => r.kind+':'+r.id));
-  for (const key of selectedRows) if (!availableKeys.has(key)) selectedRows.delete(key);
+  const {freeInc,freeExp}=calc();
+  const freeRows=[
+    ...freeInc.filter(i=>i.status==='unsplit').map(i=>({...i,kind:'income'})),
+    ...freeExp.filter(e=>['p1','p2'].includes(e.who)).map(e=>({...e,kind:'expense'}))
+  ].sort((a,b)=>b.id-a.id);
+  const keys=new Set(freeRows.map(r=>r.kind+':'+r.id));
+  for (const key of selectedRows) if (!keys.has(key)) selectedRows.delete(key);
   updateSplitButton();
-  document.getElementById('start-split').disabled = !availableKeys.size;
-
-  // Build rows array
-  let rows = [];
-
-  // 1. Distributions of selected month (newest first)
-  const sortedDists = [...state.distributions]
-    .filter(d => monthKey(d.ts) === _selectedMonthKey)
-    .sort((a,b) => b.id - a.id);
-  for (const dist of sortedDists) {
-    const incItems = state.income.filter(i => dist.incomeIds.includes(i.id));
-    const expItems = state.expenses.filter(e => dist.expenseIds.includes(e.id) && e.who !== 'pool');
-    rows.push({ type: 'group', dist, incItems, expItems });
-  }
-
-  // 2. Free entries (только в текущем месяце)
-  for (const row of freeRows) {
-    rows.push({ type: 'free', row });
-  }
-
-  document.getElementById('journal-count').textContent =
-    state.income.length + state.expenses.length + (state.manualDebts || []).length;
-
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">Нет операций в этом месяце</td></tr>';
-    return;
-  }
-
-  let html = '';
-  for (const item of rows) {
-    if (item.type === 'group') {
-      html += renderGroup(item.dist, item.incItems, item.expItems);
-    } else {
-      html += renderFreeRow(item.row);
-    }
-  }
-  tbody.innerHTML = html;
+  document.getElementById('start-split').disabled=!keys.size;
+  document.getElementById('journal-count').textContent='К распределению · '+freeRows.length;
+  tbody.innerHTML=freeRows.map(renderFreeRow).join('') || '<tr><td class="empty" colspan="6">Все операции распределены</td></tr>';
+  const inPeriod=date=>monthKey(date)===_selectedMonthKey;
+  const groups=state.distributions.filter(d=>inPeriod(d.ts)).sort((a,b)=>b.id-a.id);
+  const period=document.querySelector('#month-tabs .active').textContent;
+  document.getElementById('history-period').textContent=period;
+  document.getElementById('history-count').textContent=groups.length;
+  document.getElementById('history-rows').innerHTML=groups.map(d=>renderGroup(d,
+    state.income.filter(i=>d.incomeIds.includes(i.id)),
+    state.expenses.filter(e=>d.expenseIds.includes(e.id) && e.who!=='pool')
+  )).join('') || '<tr><td class="empty">В этом месяце распределений нет</td></tr>';
+  const income=state.income.filter(i=>inPeriod(i.date));
+  const sum=rows=>rows.reduce((n,r)=>n+kop(r.amount),0);
+  const total=sum(income), card=sum(income.filter(i=>['ruslan','ilnur'].includes(i.form)));
+  const ul=sum(income.filter(i=>i.category==='ul'));
+  const line=(label,n)=>`<p>${label}<b>${fmt(rub(n))}</b></p>`;
+  document.getElementById('period-report').innerHTML=`<strong>Итоги месяца · ${period}</strong>
+    <div class="period-grid">
+      <section>${line('Поступило всего',total)}${line('Расходы за месяц',sum(state.expenses.filter(e=>inPeriod(e.date))))}</section>
+      <section>${line('Наличными',total-card)}${line('На карту',card)}</section>
+      <section>${line('От юрлиц',ul)}${line('От физлиц',total-ul)}</section>
+    </div>`;
 }
-
-
-
 
 function renderPaymentRows(type, debtId, payments) {
   if (!payments || payments.length === 0) return '';
@@ -2359,7 +2514,7 @@ function renderGroup(dist, incItems, expItems) {
     summary = `→ общак ${fmt(r.pooled)}`;
   } else {
     const totalIncomeDist = (r.p1Share||0) + (r.p2Share||0) + (r.poolAmt||0);
-    summary = `Распределено: доходов ${fmt(totalIncomeDist)}`;
+    summary = `${totalIncomeDist ? 'Распределено '+fmt(totalIncomeDist) : 'Зачёт расходов'}`;
   }
 
   let html = '';
@@ -2368,11 +2523,11 @@ function renderGroup(dist, incItems, expItems) {
   html += `<tr class="group-header" style="cursor:pointer" onclick="toggleGroup(${dist.id})">
     <td colspan="4" style="font-size:11px;letter-spacing:.4px">
       <span style="color:var(--accent);margin-right:6px">${isOpen ? '▾' : '▸'}</span>
-      <span style="color:var(--muted)">📦 Распределение · ${ts} · ${count} записей</span>
+      <span style="color:var(--muted)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>Распределение · ${ts} · ${count} ${count%100>=11 && count%100<=14?'записей':count%10===1?'запись':count%10>=2 && count%10<=4?'записи':'записей'}</span>
       ${!isOpen ? `<span style="margin-left:10px;color:var(--text);font-size:12px">${summary}</span>` : ''}
     </td>
     <td>${dist.mode === 'pool' ? '' : `<button class="edit-btn" onclick="event.stopPropagation();editDistribution(${dist.id})">${r.poolAmt ? "Изменить взнос" : "В общак"}</button>`}</td>
-    <td><button class="undo-btn" onclick="event.stopPropagation();confirmUndoDistribution(${dist.id})">↩ Отменить</button></td>
+    <td><button class="undo-btn" onclick="event.stopPropagation();confirmUndoDistribution(${dist.id})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L3 11l6 6M3 11h11q7 0 7 8"/></svg> Отменить</button></td>
   </tr>`;
 
   if (isOpen) {
@@ -2634,14 +2789,6 @@ function deleteExpense(id) {
 }
 
 // ═══ SETTINGS ═══
-function saveSettings() {
-  state.p1 = document.getElementById('name-p1').value.trim() || 'Руслан';
-  state.p2 = document.getElementById('name-p2').value.trim() || 'Ильнур';
-  save(); renderAll();
-}
-
-function updateNamesDisplay() {}
-
 // ═══ EXPORT / IMPORT ═══
 function exportData() {
   const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
@@ -2682,57 +2829,71 @@ document.addEventListener('keydown', e => {
 // до аутентификации Rules всё равно не дадут прочитать данные.
 setSyncDot('loading');
 
-let _fbConnected = false;
-
-// ШАГ 1: мгновенно показываем данные из localStorage
-try {
-  const saved = localStorage.getItem('legalcassa_backup');
-  if (saved) {
-    state = JSON.parse(saved);
-    state.income        = toArray(state.income);
-    state.expenses      = toArray(state.expenses);
-    state.distributions = toArray(state.distributions);
-    state.distributions.forEach(d => {
-      d.incomeIds  = toArray(d.incomeIds);
-      d.expenseIds = toArray(d.expenseIds);
-    });
-    load();
+function displayData(value) {
+  state = JSON.parse(JSON.stringify(value || {}));
+  for (const field of ['income','expenses','distributions','manualDebts']) state[field]=toArray(state[field]);
+  for (const d of state.distributions) {
+    d.incomeIds=toArray(d.incomeIds);
+    d.expenseIds=toArray(d.expenseIds);
   }
-} catch(e) {}
+  load();
+  if (_authenticated) { renderAll(); renderPoolJournal(); }
+}
 
-// ШАГ 2: Firebase догоняет в фоне и обновляет если есть свежие данные
+function useRemote(value) {
+  const key = dbKey(value);
+  if (baseKey !== key) {
+    _history.length=0;
+    document.getElementById('undo-btn').style.display='none';
+  }
+  baseKey = key;
+  displayData(value);
+  try { localStorage.setItem('legalcassa_confirmed_v1',JSON.stringify(state)); } catch {}
+}
+
+function onConnection(snap) {
+  online = snap.val() === true;
+  showSync();
+  if (online) flushChanges();
+}
+
+function stopSync() {
+  if (listener) db.ref('kassa').off('value',listener);
+  db.ref('.info/connected').off('value',onConnection);
+  listener = null;
+  online = ready = false;
+  clearTimeout(waitTimer);
+  showSync();
+}
+
 function startFirebaseSync() {
-  const _fbTimeout = setTimeout(() => {
-    if (!_fbConnected) {
-      console.warn('Firebase недоступен — работаем локально (localStorage)');
-      _useFirebase = false;
-      setSyncDot('ok');
+  stopSync();
+  problem = '';
+  armWait();
+  if (!pending) {
+    try { pending = JSON.parse(localStorage.getItem(pendingKey)); } catch {}
+  }
+  if (pending) displayData(pending.data);
+  showSync();
+  db.ref('.info/connected').on('value',onConnection);
+  listener = snap=>{
+    if (!_authenticated) return;
+    remoteVersion++;
+    latestRemote = snap.val();
+    ready = true;
+    if (!pending) {
+      clearTimeout(waitTimer);
+      slow = false;
+      useRemote(latestRemote);
     }
-  }, 3000);
-
-  db.ref('kassa').on('value', snap => {
-    clearTimeout(_fbTimeout);
-    _fbConnected = true;
-    _useFirebase = true;
-    const val = snap.val();
-    if (val) {
-      state = val;
-      state.income        = toArray(state.income);
-      state.expenses      = toArray(state.expenses);
-      state.distributions = toArray(state.distributions);
-      state.distributions.forEach(d => {
-        d.incomeIds  = toArray(d.incomeIds);
-        d.expenseIds = toArray(d.expenseIds);
-      });
-    }
-    load();
-    setSyncDot('ok');
-    if (_authenticated) renderAll();
-  }, err => {
-    clearTimeout(_fbTimeout);
-    console.error('Firebase read error:', err);
-    _useFirebase = false;
-    setSyncDot('err');
+    showSync();
+    flushChanges();
+  };
+  db.ref('kassa').on('value',listener,error=>{
+    console.error('Firebase read',error);
+    ready = false;
+    problem = 'Не удалось прочитать данные Firebase';
+    showSync();
   });
 }
 

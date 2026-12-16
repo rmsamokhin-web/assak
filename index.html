@@ -206,6 +206,16 @@
   }
 
   .modal-overlay { overflow-x: auto; }
+  #dist-modal { align-items:flex-start; overflow:auto }
+  #dist-modal .modal {margin-block:auto; min-width:0}
+  #dist-modal select {max-width:100%}
+  #dist-modal .apply-btn:disabled {opacity:.4;cursor:not-allowed}
+  .split-check {width:16px;height:16px;accent-color:var(--accent);vertical-align:middle;margin-right:6px;cursor:pointer}
+  tr:has(.split-check:checked) {background:rgba(108,140,255,.12)}
+  @media(max-width:1100px) {
+    #dist-modal.open {display:grid;grid-template-columns:minmax(0,540px);gap:10px;padding:10px}
+    #dist-modal .modal {width:100%;padding:16px;max-width:100%}
+  }
   #modal-debt { width: 380px; }
   .modal h2 { font-size: 15px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
 
@@ -397,7 +407,8 @@
       <tbody id="journal-tbody"></tbody>
     </table>
     <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end">
-      <button class="btn green-btn sm" onclick="openDistModal()">⚡ Распределить</button>
+      <button id="clear-selection" class="edit-btn" hidden onclick="selectedRows.clear();renderJournal()">Снять выбор</button>
+      <button id="start-split" class="btn green-btn sm" onclick="openDistModal()">Распределить все</button>
     </div>
   </div>
   </div>
@@ -602,7 +613,7 @@
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer;font-weight:400">
           <input type="checkbox" id="include-manual-debts" checked onchange="suggestDistribution()"
             style="width:14px;height:14px;accent-color:var(--accent);cursor:pointer">
-          погасить задолженность при распределении
+          Включить долги в расчёт
         </label>
       </div>
       <div class="ms-block" id="dist-accdebt"></div>
@@ -642,13 +653,21 @@
         </div>
         <div class="ms-row">
           <span class="ml">В общак</span>
-          <span class="mv"><input type="number" id="pool-input" placeholder="0" min="0"
+          <span class="mv"><input type="number" id="pool-input" step="0.01" placeholder="0" min="0"
             style="width:110px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:3px 8px;font-family:'JetBrains Mono',monospace;font-size:13px;text-align:right;outline:none"
             oninput="suggestDistribution()"></span>
         </div>
-        <div id="pool-hint" style="display:none;padding:4px 0 0">
-          <button onclick="applyPoolHint()" style="background:rgba(108,140,255,.12);border:1px solid rgba(108,140,255,.35);color:var(--accent);font-size:12px;padding:5px 12px;border-radius:6px;cursor:pointer;font-family:inherit;width:100%;text-align:left;transition:all .15s" id="pool-hint-btn"></button>
-        </div>
+        <label class="field">Как выдать наличные
+          <select id="cash-mode" onchange="suggestDistribution()">
+            <option value="auto">Минимум переводов</option>
+            <option value="equal">Поровну с учётом купюр</option>
+            <option value="p1"></option><option value="p2"></option>
+            <option value="custom">Указать сумму вручную</option>
+          </select>
+        </label>
+        <div id="custom-wrap" hidden><label class="field"><span id="cash-label"></span>
+          <input type="number" id="cash-first" min="0" step="0.01" required oninput="suggestDistribution()">
+        </label></div>
       </div>
     </div>
 
@@ -657,14 +676,14 @@
       <div class="ms-block" id="review-payouts"></div>
     </div>
 
-    <div class="ms" id="review-debts-wrap" style="display:none">
-      <div class="ms-title">Остатки долгов</div>
-      <div class="ms-block" id="review-debts"></div>
+    <div id="paid-wrap" hidden>
+      <label><input id="transfer-paid" type="checkbox"> Перевод уже выполнен</label>
+      <div style="font-size:12px;color:var(--muted)">Без отметки сумма останется долгом до погашения. Приложение деньги не переводит.</div>
     </div>
 
     <div class="modal-footer">
       <button class="btn ghost" onclick="closeDistModal()">Отмена</button>
-      <button class="apply-btn" onclick="commitAndClose()">✓ Применить</button>
+      <button class="apply-btn" id="apply-split" onclick="commitAndClose()">✓ Применить</button>
     </div>
   </div>
 
@@ -703,6 +722,8 @@ function resetSessionTimer() {
   _sessionTimer = setTimeout(() => {
     document.getElementById('dist-editor').close();
     _authenticated = false;
+    closeDistModal();
+    selectedRows.clear();
     firebase.auth().signOut().catch(()=>{});
     pwShowLogin();
     document.getElementById('pw-screen').classList.add('active');
@@ -1141,12 +1162,6 @@ function calc() {
 let _draft = null;
 let _denom = 1000; // 0 = любая, иначе номинал купюр
 
-function applyPoolHint() {
-  if (!_draft) return;
-  document.getElementById('pool-input').value = _draft.totalPoolAmt;
-  suggestDistribution();
-}
-
 function setDenom(d) {
   _denom = d;
   document.querySelectorAll('.denom-btn').forEach(b => b.classList.remove('active'));
@@ -1160,12 +1175,9 @@ function getFreeSums() {
   let unsplitItems = s.freeInc.filter(i => i.status === 'unsplit');
   let personalExpItems = s.freeExp.filter(e => e.who === 'p1' || e.who === 'p2');
 
-  // В режиме перераспределения — только записи из старого распределения
-  if (_redistIncIds && _redistIncIds.size > 0) {
-    unsplitItems = unsplitItems.filter(i => _redistIncIds.has(i.id));
-  }
-  if (_redistExpIds && _redistExpIds.size > 0) {
-    personalExpItems = personalExpItems.filter(e => _redistExpIds.has(e.id));
+  if (activeRows.size) {
+    unsplitItems = unsplitItems.filter(i => activeRows.has('income:'+i.id));
+    personalExpItems = personalExpItems.filter(e => activeRows.has('expense:'+e.id));
   }
 
   const totalUnsplit = unsplitItems.reduce((a,i)=>a+i.amount,0);
@@ -1251,8 +1263,8 @@ function renderDebtBalance() {
     if (r.debtTail && r.debtTail > 0 && r.debtorName) {
       const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
       const rem = Math.max(0, r.debtTail - paid);
-      if (rem > 0.01) {
-        const label = ts + ' · расходы';
+      if (rem > 0.005) {
+        const label = ts + (r.settlement ? ' · перевод' : ' · расходы');
         const src = {label, amount: rem, type:'dist', id: dist.id};
         if (r.debtorName === state.p1) { p1owes += rem; p1sources.push(src); }
         else { p2owes += rem; p2sources.push(src); }
@@ -1261,7 +1273,7 @@ function renderDebtBalance() {
     if (r.accountDebt && r.accountDebt > 0 && !r.accountDebtSettled) {
       const paid = (r.acctPayments||[]).reduce((s,p)=>s+p.amount,0);
       const rem = Math.max(0, r.accountDebt - paid);
-      if (rem > 0.01) {
+      if (rem > 0.005) {
         p1owes += rem;
         p1sources.push({label: ts + ' · со счёта', amount: rem, type:'acct', id: dist.id});
       }
@@ -1270,7 +1282,7 @@ function renderDebtBalance() {
   for (const d of (state.manualDebts||[])) {
     const paid = (d.payments||[]).reduce((s,p)=>s+p.amount,0);
     const rem = Math.max(0, d.amount - paid);
-    if (rem > 0.01) {
+    if (rem > 0.005) {
       const label = (d.date||'') + (d.desc ? ' · '+d.desc : ' · ручной долг');
       const src = {label, amount: rem, type:'manual', id: d.id};
       if (d.debtor === 'p1') { p1owes += rem; p1sources.push(src); }
@@ -1278,14 +1290,14 @@ function renderDebtBalance() {
     }
   }
 
-  if (p1owes < 0.01 && p2owes < 0.01) { block.style.display = 'none'; return; }
+  if (p1owes < 0.005 && p2owes < 0.005) { block.style.display = 'none'; return; }
   block.style.display = 'grid';
   document.getElementById('debt-p1-title').textContent = state.p1 + ' должен ' + toDative(state.p2);
   document.getElementById('debt-p2-title').textContent = state.p2 + ' должен ' + toDative(state.p1);
-  document.getElementById('debt-p1-amount').textContent = p1owes > 0.01 ? fmt(p1owes) : '—';
-  document.getElementById('debt-p1-amount').style.color = p1owes > 0.01 ? 'var(--yellow)' : 'var(--muted)';
-  document.getElementById('debt-p2-amount').textContent = p2owes > 0.01 ? fmt(p2owes) : '—';
-  document.getElementById('debt-p2-amount').style.color = p2owes > 0.01 ? 'var(--yellow)' : 'var(--muted)';
+  document.getElementById('debt-p1-amount').textContent = p1owes > 0.005 ? fmt(p1owes) : '—';
+  document.getElementById('debt-p1-amount').style.color = p1owes > 0.005 ? 'var(--yellow)' : 'var(--muted)';
+  document.getElementById('debt-p2-amount').textContent = p2owes > 0.005 ? fmt(p2owes) : '—';
+  document.getElementById('debt-p2-amount').style.color = p2owes > 0.005 ? 'var(--yellow)' : 'var(--muted)';
 
   function renderSources(sources) {
     if (!sources.length) return '';
@@ -1314,603 +1326,160 @@ function renderDebtBalance() {
   document.getElementById('debt-p2-details').style.display = _debtDetailsOpen.p2 ? 'block' : 'none';
 }
 
-function getAccumulatedDebt(includeAccumulated) {
-  // includeAccumulated=false → не учитываем никаких накопленных долгов
-  // только текущие расходы (currentDebtRaw) останутся в расчёте
-  if (includeAccumulated === false) return 0;
+// Положительные суммы означают долг первого партнёра второму.
+const kop = amount => Math.round(amount * 100);
+const rub = amount => amount / 100;
 
-  let debt = 0;
+function debtSources() {
+  const sources = [];
+  function add(ref, amount, side, label, key = 'payments') {
+    const paid = (ref[key] || []).reduce((sum,p) => sum + kop(p.amount), 0);
+    const remaining = kop(amount || 0) - paid;
+    if (remaining > 0) sources.push({ref, key, label, signed: side * remaining});
+  }
   for (const dist of state.distributions) {
     const r = dist.result;
-    if (!r) continue;
-    if (r.debtTail && r.debtTail > 0.01 && r.debtorName) {
-      const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
-      const rem = Math.max(0, r.debtTail - paid);
-      if (rem > 0.01) { if (r.debtorName === state.p1) debt += rem; else debt -= rem; }
-    }
-    if (r.accountDebt && r.accountDebt > 0 && !r.accountDebtSettled) {
-      const acctPaid = (r.acctPayments||[]).reduce((s,p)=>s+p.amount,0);
-      debt += Math.max(0, r.accountDebt - acctPaid);
-    }
+    const label = fmtDateRu(dist.ts.slice(0,10));
+    if (r.debtorName) add(r, r.debtTail, r.debtorName === state.p1 ? 1 : -1, label + ' · распределение');
+    // Старые переводы со счёта хранились отдельно и всегда шли от первого партнёра.
+    if (!r.accountDebtSettled) add(r, r.accountDebt, 1, label + ' · со счёта', 'acctPayments');
   }
-  for (const d of (state.manualDebts||[])) {
-    const dpaid = (d.payments||[]).reduce((s,p)=>s+p.amount,0);
-    const drem = Math.max(0, d.amount - dpaid);
-    if (drem > 0.01) { if (d.debtor === 'p1') debt += drem; else debt -= drem; }
+  for (const d of state.manualDebts) {
+    add(d, d.amount, d.debtor === 'p1' ? 1 : -1, fmtDateRu(d.date) + ' · ручной долг');
   }
-  return debt;
+  return sources;
+}
+
+// Все вычисления в копейках. Взнос берём из кассы, затем с большего счёта.
+function planSplit({cash, a, b, pool, unit, mode, custom, adjustment}) {
+  const total = a + b + cash;
+  if (![cash,a,b,pool,total].every(n => Number.isSafeInteger(n) && n >= 0) || pool > total)
+    throw Error('Взнос должен быть от 0 до ' + fmt(rub(total)));
+  const poolCash = Math.min(pool,cash);
+  const rest = pool - poolCash;
+  const poolA = a >= b ? Math.min(a,rest) : Math.max(0,rest-b);
+  const poolB = rest - poolA;
+  const available = cash - poolCash;
+  const shareA = Math.floor((total-pool)/2);
+  const shareB = total-pool-shareA;
+  const target = shareA - adjustment - (a-poolA);
+  let cashA;
+  switch (mode) {
+    case 'p1': cashA = available; break;
+    case 'p2': cashA = 0; break;
+    case 'equal': cashA = Math.floor(available / (2*unit)) * unit; break;
+    case 'custom': cashA = custom; break;
+    default: cashA = Math.min(available,Math.max(0,Math.round(target/unit)*unit));
+  }
+  if (!Number.isSafeInteger(cashA) || cashA < 0 || cashA > available)
+    throw Error('Укажите наличные от 0 до ' + fmt(rub(available)));
+  if (available % unit || cashA % unit)
+    throw Error('Наличные не делятся на выбранный номинал. Выберите «Любая» или измените взнос.');
+  return {poolCash,poolA,poolB,cashA,cashB:available-cashA,shareA,shareB,transfer:cashA-target};
+}
+
+function splitRow(label, amount) {
+  return `<div class="ms-row"><span class="ml">${label}</span><span class="mv">${fmt(rub(amount))}</span></div>`;
+}
+function direction(n) {
+  return n > 0 ? state.p1 + ' → ' + state.p2 : state.p2 + ' → ' + state.p1;
 }
 
 function suggestDistribution() {
-  const { totalUnsplit, ruslanAcctTotal, ilnurAcctTotal, cashTotal, p1Exp, p2Exp } = getFreeSums();
-
-  // ═══ Блок "Текущая ситуация" ═══
-  const situEl = document.getElementById('dist-situation');
-  if (situEl) {
-    // Независимые долги каждой стороны — всегда показываем, независимо от галочки
-    let p1owes = 0, p2owes = 0;
-    for (const dist of state.distributions) {
-      const r = dist.result;
-      if (!r) continue;
-      if (r.debtTail && r.debtTail > 0.01 && r.debtorName) {
-        const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
-        const rem = Math.max(0, r.debtTail - paid);
-        if (rem > 0.01) { if (r.debtorName === state.p1) p1owes += rem; else p2owes += rem; }
-      }
-      if (r.accountDebt && r.accountDebt > 0 && !r.accountDebtSettled) {
-        const paid = (r.acctPayments||[]).reduce((s,p)=>s+p.amount,0);
-        p1owes += Math.max(0, r.accountDebt - paid);
-      }
-    }
-    for (const d of (state.manualDebts||[])) {
-      const paid = (d.payments||[]).reduce((s,p)=>s+p.amount,0);
-      const rem = Math.max(0, d.amount - paid);
-      if (rem > 0.01) { if (d.debtor === 'p1') p1owes += rem; else p2owes += rem; }
-    }
-    let sHtml = '<div class="ms-row"><span class="ml">Всего заработано</span><span class="mv green">'+fmt(totalUnsplit)+'</span></div>';
-    sHtml += '<div class="ms-row"><span class="ml" style="padding-left:10px;font-size:12px;color:var(--muted)">из них наличкой в кассе</span><span class="mv" style="font-size:12px">'+fmt(cashTotal)+'</span></div>';
-    if (ruslanAcctTotal > 0) sHtml += '<div class="ms-row"><span class="ml" style="padding-left:10px;font-size:12px;color:var(--muted)">на счёте у '+state.p1+'</span><span class="mv" style="font-size:12px">'+fmt(ruslanAcctTotal)+'</span></div>';
-    if (ilnurAcctTotal > 0) sHtml += '<div class="ms-row"><span class="ml" style="padding-left:10px;font-size:12px;color:var(--muted)">на счёте у '+state.p2+'</span><span class="mv" style="font-size:12px">'+fmt(ilnurAcctTotal)+'</span></div>';
-    if (p2owes > 0.01) sHtml += '<div class="ms-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px"><span class="ml">'+state.p2+' должен '+toDative(state.p1)+'</span><span class="mv yellow">'+fmt(p2owes)+'</span></div>';
-    if (p1owes > 0.01) sHtml += '<div class="ms-row"'+(p2owes < 0.01 ? ' style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px"' : '')+'><span class="ml">'+state.p1+' должен '+toDative(state.p2)+'</span><span class="mv yellow">'+fmt(p1owes)+'</span></div>';
-    if (p1owes < 0.01 && p2owes < 0.01) sHtml += '<div class="ms-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px"><span class="ml" style="color:var(--green)">Долгов нет ✓</span></div>';
-    situEl.innerHTML = sHtml;
-  }
-  const poolInput = document.getElementById('pool-input');
-  const poolAmt = poolInput ? (parseFloat(poolInput.value) || 0) : 0;
-
-  // Шаг 1: считаем максимальные выплаты кратно номиналу
-  // Некратный остаток уходит в общак автоматически
-  const afterPool = totalUnsplit - poolAmt;
-  const eachShare = afterPool / 2;
-  const unit = _denom > 0 ? _denom : 1;
-  // Каждый получает кратно номиналу — остаток идёт в общак
-  const eachPayout = _denom > 0 ? Math.floor(eachShare / unit) * unit : eachShare;
-  const payoutRemainder = afterPool - eachPayout * 2; // некратный остаток → в общак
-  const totalPoolAmt = poolAmt + payoutRemainder;
-  const p1Income = eachPayout;
-  const p2Income = eachPayout;
-  const incTail  = payoutRemainder;
-
-  // Шаг 2: долг по текущим расходам
-  const expDiff = p1Exp - p2Exp;
-  const currentDebtRaw = Math.abs(expDiff) / 2;
-  const currentDebtorName   = expDiff > 0 ? state.p2 : (expDiff < 0 ? state.p1 : null);
-  const currentCreditorName = expDiff > 0 ? state.p1 : (expDiff < 0 ? state.p2 : null);
-
-  // Шаг 3: накопленный долг из прошлых распределений
-  const inclManualEl = document.getElementById('include-manual-debts');
-  const inclManual = inclManualEl ? inclManualEl.checked : true;
-  const accumulated = getAccumulatedDebt(inclManual);
-
-  // Шаг 4: суммируем долги с учётом направления
-  // >0 = p1 (Руслан) должен p2 (Ильнуру), <0 = Ильнур должен Руслану
-  const currentSigned = expDiff > 0 ? -currentDebtRaw : currentDebtRaw;
-  const totalDebtSigned = accumulated + currentSigned;
-  const totalDebtRaw = Math.abs(totalDebtSigned);
-  const debtorName   = totalDebtSigned > 0.01 ? state.p1 : totalDebtSigned < -0.01 ? state.p2 : null;
-  const creditorName = totalDebtSigned > 0.01 ? state.p2 : totalDebtSigned < -0.01 ? state.p1 : null;
-  const debtKrat     = Math.floor(totalDebtRaw / 1000) * 1000;
-
-  const acctUnit = 1000;
-  const poolFromCash = Math.min(totalPoolAmt, cashTotal);
-  const cashForPayouts = cashTotal - poolFromCash;
-
-  let ilnurFromCash, ilnurFromRuslanFinal, cashDebtToIlnur;
-  let ruslanFromCash = 0;        // Руслан забирает наличкой
-  let cashRoundingExtra = 0;     // остаток от округления доли Руслана кратно купюрам → в общак
-  let debtAutoApply = 0;         // долг учтённый в этом распределении
-  let debtTailAfterAuto = totalDebtRaw; // остаток долга
-
-  if (totalDebtSigned > 0.01 && debtKrat >= 1000) {
-    // ═══ Руслан должен Ильнуру ═══
-    // Предпочтительно из налички, остаток — со счёта
-
-    // Ильнур берёт наличкой кратно номиналу
-    const ilnurNeed = Math.max(0, p2Income - ilnurAcctTotal);
-    const ilnurFromCashRaw = Math.min(ilnurNeed, Math.max(0, cashForPayouts));
-    ilnurFromCash = _denom > 0 ? Math.floor(ilnurFromCashRaw / unit) * unit : ilnurFromCashRaw;
-    const cashRemainder = ilnurFromCashRaw - ilnurFromCash;
-
-    // Остаток доли Ильнура после налички (с учётом денег, уже лежащих на его счёте)
-    const ilnurStillNeeded = Math.max(0, ilnurNeed - ilnurFromCash);
-
-    // Сколько налички осталось у Руслана (его доля из налички)
-    const ruslanCashAvail = Math.max(0, cashForPayouts - ilnurFromCashRaw);
-    // Руслан может погасить долг из своей наличной доли кратно 1000
-    const debtFromCash = Math.min(debtKrat, Math.floor(ruslanCashAvail / 1000) * 1000);
-    // Остаток долга — со счёта только если счёт есть
-    const debtFromAcct = ruslanAcctTotal > 0 ? debtKrat - debtFromCash : 0;
-    // Если счёта нет — применяем только то что покрывается наличкой
-    debtAutoApply = debtFromCash + debtFromAcct;
-    debtTailAfterAuto = totalDebtRaw - debtAutoApply;
-
-    // Руслан отдаёт Ильнуру: долг из налички + долг со счёта + недостающая доля со счёта
-    const ruslanCashRaw1 = Math.max(0, ruslanCashAvail - debtFromCash);
-    ruslanFromCash = Math.floor(ruslanCashRaw1 / unit) * unit;
-    cashRoundingExtra = ruslanCashRaw1 - ruslanFromCash;
-    const ilnurFromRuslanRaw = ilnurStillNeeded + cashRemainder + debtFromAcct;
-    if (ruslanAcctTotal > 0) {
-      ilnurFromRuslanFinal = Math.floor(ilnurFromRuslanRaw / acctUnit) * acctUnit;
-      cashDebtToIlnur = Math.max(0, ilnurFromRuslanRaw - ilnurFromRuslanFinal);
-    } else {
-      ilnurFromRuslanFinal = 0;
-      cashDebtToIlnur = ilnurFromRuslanRaw;
-    }
-    ilnurFromCash = ilnurFromCash + debtFromCash;
-
-  } else if (totalDebtSigned < -0.01 && debtKrat >= 1000) {
-    // ═══ Ильнур должен Руслану ═══
-    // Стратегия: максимально зачесть долг через счёт Руслана
-    // (Руслан просто оставляет у себя часть доли Ильнура)
-
-    // Доля каждого от всех поступлений
-    // p1Income = p2Income = totalUnsplit / 2
-
-    // Ильнур уже получил ilnurAcctTotal на счёт — это его частичная доля
-    // Руслан уже получил ruslanAcctTotal на счёт — это его частичная доля
-    // Из налички нужно выплатить оставшиеся доли
-
-    // Сколько Руслан «переполучил» сверх своей доли (с учётом что часть его счёта идёт в общак)
-    const ruslanAcctExcess = ruslanAcctTotal - p1Income; // >0 = переполучил
-    // Из переполучения часть уже ушла в общак (poolFromCash покрыт из налички, но если нал=0 — из счёта)
-    const poolFromRuslanAcct = Math.max(0, totalPoolAmt - cashTotal);
-    const ilnurShareFromRuslanAcct = Math.max(0, ruslanAcctTotal - p1Income - poolFromRuslanAcct);
-    // Руслан может зачесть до debtKrat из доли Ильнура которая у него на счёте (кратно выбранному номиналу)
-    const acctRoundUnit = _denom > 0 ? _denom : 1;
-    const debtFromRuslanAcct = Math.min(debtKrat, Math.floor(ilnurShareFromRuslanAcct / acctRoundUnit) * acctRoundUnit);
-
-    // Остаток долга после зачёта со счёта Руслана
-    const debtAfterAcct = totalDebtRaw - debtFromRuslanAcct;
-    const debtAfterAcctKrat = Math.floor(debtAfterAcct / 1000) * 1000;
-
-    // Теперь из налички: Ильнур получает свою наличную долю минус то что уже на его счёте
-    const ilnurCashEntitled = Math.max(0, p2Income - ilnurAcctTotal);
-    const ilnurGrossRaw = Math.min(ilnurCashEntitled, Math.max(0, cashForPayouts));
-    const ilnurGross = _denom > 0 ? Math.floor(ilnurGrossRaw / unit) * unit : ilnurGrossRaw;
-
-    // Из наличной доли Ильнура — погашение остатка долга наличкой
-    const ilnurPaybackCash = Math.min(debtAfterAcctKrat, ilnurGross);
-    ilnurFromCash = Math.max(0, ilnurGross - ilnurPaybackCash);
-    debtAutoApply = debtFromRuslanAcct + ilnurPaybackCash;
-    debtTailAfterAuto = totalDebtRaw - debtAutoApply;
-
-    // Руслан забирает наличкой свою наличную долю
-    // (его часть наличных = cashForPayouts - то что идёт Ильнуру наличкой + возврат долга наличкой)
-    const ruslanCashRaw2 = Math.max(0, cashForPayouts - ilnurGrossRaw);
-    const ruslanFromCashBase2 = Math.floor(ruslanCashRaw2 / unit) * unit;
-    cashRoundingExtra = ruslanCashRaw2 - ruslanFromCashBase2;
-    ruslanFromCash = ruslanFromCashBase2 + ilnurPaybackCash;
-
-    // Руслан передаёт Ильнуру со счёта: то что сверх своей доли минус зачтённый долг
-    // + недоплаченная доля Ильнура наличкой (если наличка кончилась и не покрыла долю)
-    const ruslanToIlnurRaw = Math.max(0, ilnurShareFromRuslanAcct - debtFromRuslanAcct);
-    // ilnurStillNeeded — только то чего не хватило наличкой И не покрыто через счёт Руслана
-    const ilnurStillNeeded = Math.max(0, p2Income - ilnurGross - ilnurAcctTotal - debtFromRuslanAcct - ruslanToIlnurRaw);
-    const totalRuslanToIlnur = ruslanToIlnurRaw + ilnurStillNeeded;
-    ilnurFromRuslanFinal = _denom > 0 ? Math.floor(totalRuslanToIlnur / acctUnit) * acctUnit : totalRuslanToIlnur;
-    cashDebtToIlnur = Math.max(0, totalRuslanToIlnur - ilnurFromRuslanFinal);
-
-  } else {
-    // ═══ Нет долга или меньше 1000 ═══
-    const ilnurNeed = Math.max(0, p2Income - ilnurAcctTotal);
-    const ilnurFromCashRaw = Math.min(ilnurNeed, Math.max(0, cashForPayouts));
-    ilnurFromCash = _denom > 0 ? Math.floor(ilnurFromCashRaw / unit) * unit : ilnurFromCashRaw;
-    const cashRemainder = ilnurFromCashRaw - ilnurFromCash;
-    const ilnurStillNeeded = Math.max(0, ilnurNeed - ilnurFromCash);
-    const ruslanCashRaw3 = Math.max(0, cashForPayouts - ilnurFromCashRaw);
-    ruslanFromCash = Math.floor(ruslanCashRaw3 / unit) * unit;
-    cashRoundingExtra = ruslanCashRaw3 - ruslanFromCash;
-    const ilnurFromRuslanRaw = ilnurStillNeeded + cashRemainder;
-    if (ruslanAcctTotal > 0) {
-      ilnurFromRuslanFinal = _denom > 0 ? Math.floor(ilnurFromRuslanRaw / acctUnit) * acctUnit : ilnurFromRuslanRaw;
-      cashDebtToIlnur = Math.max(0, ilnurFromRuslanRaw - ilnurFromRuslanFinal);
-    } else {
-      ilnurFromRuslanFinal = 0;
-      cashDebtToIlnur = ilnurFromRuslanRaw;
-    }
-    debtTailAfterAuto = totalDebtRaw;
-  }
-
-  // Остаток от округления доли Руслана (если есть) присоединяем к общаку —
-  // иначе эти деньги физически остаются в кассе, но нигде не учтены (ломает баланс)
-  const finalIncTail = incTail + cashRoundingExtra;
-  const finalTotalPoolAmt = totalPoolAmt + cashRoundingExtra;
-
-  _draft = {
-    poolAmt, totalPoolAmt: finalTotalPoolAmt, afterPool, eachShare,
-    p1Income, p2Income, incTail: finalIncTail,
-    p1Exp, p2Exp, expDiff,
-    currentDebtRaw, currentDebtorName, currentCreditorName,
-    expDiff,
-    accumulated,
-    debtRaw: totalDebtRaw, debtKrat, debtorName, creditorName,
-    totalDebtSigned,
-    debtAutoApply, debtTailAfterAuto,
-    ruslanAcctTotal, ilnurAcctTotal, cashTotal,
-    ilnurFromCash, ruslanFromCash,
-    ilnurFromRuslan: ilnurFromRuslanFinal, cashDebtToIlnur
-  };
-
-  if (poolInput) {
-    poolInput.style.borderColor = finalIncTail > 0 ? 'var(--yellow)' : '';
-    poolInput.title = finalIncTail > 0 ? `${fmt(poolAmt)} введено + ${fmt(finalIncTail)} остаток = ${fmt(finalTotalPoolAmt)}` : '';
-  }
-
-  const sharesRowsEl = document.getElementById('dist-shares-rows');
-  if (sharesRowsEl) sharesRowsEl.innerHTML = `
-    <div class="ms-row">
-      <span class="ml">${state.p1}</span>
-      <span class="mv p1c">+${fmt(p1Income)}</span>
-    </div>
-    <div class="ms-row">
-      <span class="ml">${state.p2}</span>
-      <span class="mv p2c">+${fmt(p2Income)}</span>
-    </div>` +
-    (incTail > 0 ? '' : '') +
-    (ruslanAcctTotal > 0 ? '<div class="ms-row" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px"><span class="ml" style="font-size:11px;color:var(--muted)">На счёте '+state.p1+'</span><span class="mv" style="color:var(--p2)">'+fmt(ruslanAcctTotal)+'</span></div>' : '') +
-    (ilnurAcctTotal > 0 ? '<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted)">На счёте '+state.p2+'</span><span class="mv" style="color:var(--p2)">'+fmt(ilnurAcctTotal)+'</span></div>' : '') +
-    `<div class="ms-row">
-      <span class="ml" style="font-size:12px">${state.p1} забирает наличкой</span>
-      <span class="mv p1c">${fmt(ruslanFromCash)}</span>
-    </div>
-    <div class="ms-row">
-      <span class="ml" style="font-size:12px">${state.p2} забирает наличкой</span>
-      <span class="mv p2c">${fmt(ilnurFromCash)}</span>
-    </div>` +
-    (ilnurFromRuslanFinal > 0 ? '<div class="ms-row"><span class="ml" style="font-size:12px;color:var(--yellow)">'+state.p1+' должен '+toDative(state.p2)+' со счёта</span><span class="mv yellow">'+fmt(ilnurFromRuslanFinal)+'</span></div>' : '') +
-    (ilnurFromRuslanFinal > 0 && debtAutoApply > 0 ? '<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted);padding-left:10px">в т.ч. погашение долга</span><span class="mv" style="color:var(--muted);font-size:11px">'+fmt(debtAutoApply)+'</span></div>' : '') +
-    (cashDebtToIlnur > 0 ? '<div class="ms-row"><span class="ml" style="font-size:12px;color:var(--red)">'+state.p1+' должен '+toDative(state.p2)+' (остаток)</span><span class="mv red">'+fmt(cashDebtToIlnur)+'</span></div>' : '') +
-    '<div class="ms-row" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px"><span class="ml" style="font-size:12px;color:var(--muted)">Итого в общак</span><span class="mv">'+fmt(finalTotalPoolAmt)+'</span></div>';
-  const debtsWrapEl = document.getElementById('dist-debts-wrap'); if (debtsWrapEl) debtsWrapEl.style.display = 'block';
-
-  // Рендер "Зачёт расходов"
-  let debtsHtml = `
-    <div class="ms-row">
-      <span class="ml">${state.p1} потратил из своих</span>
-      <span class="mv red">${fmt(p1Exp)}</span>
-    </div>
-    <div class="ms-row">
-      <span class="ml">${state.p2} потратил из своих</span>
-      <span class="mv red">${fmt(p2Exp)}</span>
-    </div>
-    <div class="ms-row" style="border-top:1px solid var(--border);padding-top:6px;margin-top:6px;font-size:11px;color:var(--muted)">
-      <span>Каждый должен нести поровну: ${fmt((p1Exp + p2Exp) / 2)}</span>
-    </div>
-  `;
-
-  if (currentDebtorName) {
-    debtsHtml += `
-      <div class="ms-row" style="margin-top:2px">
-        <span class="ml">По текущим расходам: <b style="color:var(--text)">${currentDebtorName}</b> должен <b style="color:var(--text)">${toDative(currentCreditorName)}</b></span>
-        <span class="mv yellow">${fmt(currentDebtRaw)}</span>
-      </div>`;
-  } else {
-    debtsHtml += `<div class="ms-row"><span class="ml">Текущие расходы в паритете</span><span class="mv green">✓</span></div>`;
-  }
-
-  const debtsEl = document.getElementById('dist-debts'); if (debtsEl) debtsEl.innerHTML = debtsHtml;
-
-  // ═══ Блок "Учёт долгов" ═══
-  let accDebtHtml = '';
-
-  function fmtDate(dstr) {
-    if (!dstr) return '';
-    if (dstr.includes('-')) {
-      const parts = dstr.split('-');
-      if (parts.length === 3) return parts[2]+'.'+parts[1]+'.'+parts[0];
-    }
-    return dstr;
-  }
-
-  // Собираем источники долгов с обеих сторон
-  const p1Sources = []; // Руслан должен Ильнуру
-  const p2Sources = []; // Ильнур должен Руслану
-  if (inclManual) {
-    for (const dist of state.distributions) {
-      const r = dist.result;
-      if (!r) continue;
-      const ts = fmtDate(dist.ts.slice(0,10));
-      if (r.debtTail && r.debtTail > 0.01 && r.debtorName) {
-        const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
-        const rem = Math.max(0, r.debtTail - paid);
-        if (rem > 0.01) {
-          const item = { label: 'долг от предыдущего распределения ('+ts+')', amount: rem };
-          if (r.debtorName === state.p1) p1Sources.push(item); else p2Sources.push(item);
-        }
-      }
-      if (r.accountDebt && r.accountDebt > 0 && !r.accountDebtSettled) {
-        const paid = (r.acctPayments||[]).reduce((s,p)=>s+p.amount,0);
-        const rem = Math.max(0, r.accountDebt - paid);
-        if (rem > 0.01) p1Sources.push({ label: 'долг со счёта ('+ts+')', amount: rem });
-      }
-    }
-    for (const d of (state.manualDebts||[])) {
-      const paid = (d.payments||[]).reduce((s,p)=>s+p.amount,0);
-      const rem = Math.max(0, d.amount - paid);
-      if (rem > 0.01) {
-        const item = { label: 'ручной долг от ('+fmtDate(d.date)+')'+(d.desc?' · '+d.desc:''), amount: rem };
-        if (d.debtor === 'p1') p1Sources.push(item); else p2Sources.push(item);
-      }
-    }
-  }
-  // Долг по текущим (ещё не распределённым) расходам этого периода
-  if (currentDebtorName) {
-    const item = { label: 'долг по текущим расходам', amount: currentDebtRaw };
-    if (currentDebtorName === state.p1) p1Sources.push(item); else p2Sources.push(item);
-  }
-
-  const p1Total = p1Sources.reduce((s,i)=>s+i.amount,0);
-  const p2Total = p2Sources.reduce((s,i)=>s+i.amount,0);
-
-  function renderSourceList(items) {
-    let h = '';
-    items.forEach((it, idx) => {
-      const prefix = idx === 0 ? 'в т.ч. ' : '';
-      h += '<div class="ms-row" style="padding:1px 0"><span class="ml" style="font-size:11px;color:var(--muted);padding-left:10px">'+prefix+it.label+'</span><span class="mv" style="font-size:11px;color:var(--muted)">'+fmt(it.amount)+'</span></div>';
-    });
-    return h;
-  }
-
-  if (p1Total < 0.01 && p2Total < 0.01) {
-    accDebtHtml += `<div class="ms-row"><span class="ml" style="font-size:12px;color:var(--muted)">Накопленных долгов нет</span></div>`;
-  } else {
-    // Больший долг — первая строка, жёлтым
-    const bigSide  = p1Total >= p2Total ? { name: state.p1, other: state.p2, total: p1Total, sources: p1Sources } : { name: state.p2, other: state.p1, total: p2Total, sources: p2Sources };
-    const offSide  = p1Total >= p2Total ? { name: state.p2, other: state.p1, total: p2Total, sources: p2Sources } : { name: state.p1, other: state.p2, total: p1Total, sources: p1Sources };
-
-    accDebtHtml += '<div class="ms-row"><span class="ml" style="font-weight:600"><b style="color:var(--text)">'+bigSide.name+'</b> должен <b style="color:var(--text)">'+toDative(bigSide.other)+'</b></span><span class="mv yellow">'+fmt(bigSide.total)+'</span></div>';
-    accDebtHtml += renderSourceList(bigSide.sources);
-
-    if (offSide.total > 0.01) {
-      accDebtHtml += '<div class="ms-row" style="margin-top:8px"><span class="ml" style="font-size:12px;color:var(--muted)">Долги подлежащие зачёту:</span></div>';
-      accDebtHtml += '<div class="ms-row"><span class="ml"><b style="color:var(--text)">'+offSide.name+'</b> должен <b style="color:var(--text)">'+toDative(offSide.other)+'</b></span><span class="mv red">'+fmt(offSide.total)+'</span></div>';
-      accDebtHtml += renderSourceList(offSide.sources);
-    }
-
-    // Учтено при распределении наличными/со счёта — перед "Итог"
-    if (debtAutoApply > 0) {
-      const accountLabel = ruslanAcctTotal > 0
-        ? '✓ Учтено при распределении выплат'
-        : '✓ Учтено при распределении выплат';
-      accDebtHtml += `
-        <div class="ms-row" style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
-          <span class="ml" style="color:var(--green);font-size:12px">${accountLabel}</span>
-          <span class="mv green">${fmt(debtAutoApply)}</span>
-        </div>`;
-    }
-
-    const netVal = bigSide.total - offSide.total - (debtAutoApply || 0);
-    accDebtHtml += '<div class="ms-row" style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">'+
-      '<span class="ml" style="font-weight:600">Итог: <b style="color:var(--text)">'+bigSide.name+'</b> должен <b style="color:var(--text)">'+toDative(bigSide.other)+'</b></span>'+
-      '<span class="mv yellow">'+fmt(Math.max(0,netVal))+'</span></div>';
-    let formula = fmt(bigSide.total) + ' − ' + fmt(offSide.total);
-    if (debtAutoApply > 0) formula += ' − ' + fmt(debtAutoApply) + ' (наличными)';
-    accDebtHtml += '<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted)">'+formula+'</span></div>';
-  }
-
-  document.getElementById('dist-accdebt').innerHTML = accDebtHtml;
-  document.getElementById('dist-accdebt-wrap').style.display = 'block';
-
-  // Подсказка не нужна — некратный остаток автоматически в общак
-  document.getElementById('pool-hint').style.display = 'none';
-
-  const ab1 = document.getElementById('apply-btn1'); if (ab1) ab1.style.display = 'inline-block';
-
-  // Если вторая модалка открыта — обновляем её в реальном времени
-  if (document.getElementById('modal2').style.display !== 'none') {
-    renderReviewModal();
+  const el = id => document.getElementById(id);
+  const {unsplitItems,personalExpItems,ruslanAcctTotal,ilnurAcctTotal,cashTotal,p1Exp,p2Exp} = getFreeSums();
+  const a = kop(ruslanAcctTotal), b = kop(ilnurAcctTotal), cash = kop(cashTotal);
+  const sources = debtSources();
+  const include = el('include-manual-debts').checked;
+  const old = include ? sources.reduce((sum,s) => sum+s.signed,0) : 0;
+  const diff = kop(p2Exp)-kop(p1Exp);
+  const expenses = Math.sign(diff)*Math.round(Math.abs(diff)/2);
+  const mode = el('cash-mode').value;
+  el('custom-wrap').hidden = mode !== 'custom';
+  el('dist-situation').innerHTML = '<b>' + (activeRows.size ? 'Выбрано' : 'Все свободные операции') + ' · доходы ' + unsplitItems.length + ' · расходы ' + personalExpItems.length + '</b>' + splitRow('Всего доходов',a+b+cash) + splitRow('Наличные',cash)
+    + splitRow('Счёт · '+state.p1,a) + splitRow('Счёт · '+state.p2,b);
+  el('dist-debts-wrap').style.display = 'block';
+  el('dist-debts').innerHTML = splitRow(state.p1,kop(p1Exp)) + splitRow(state.p2,kop(p2Exp))
+    + (expenses ? splitRow(direction(expenses),Math.abs(expenses)) : 'Расходы равны');
+  el('dist-accdebt').innerHTML = sources.map(s => splitRow(s.label + ' · '+direction(s.signed),Math.abs(s.signed))).join('') || 'Долгов нет';
+  el('review-cash').innerHTML = splitRow('Доход до взноса',a+b+cash)
+    + (old ? splitRow('Старые долги · '+direction(old),Math.abs(old)) : '');
+  const input = el('pool-input');
+  const pool = kop(input.valueAsNumber || 0);
+  const button = el('apply-split');
+  button.disabled = true;
+  el('paid-wrap').hidden = true;
+  el('transfer-paid').checked = false;
+  _draft = null;
+  try {
+    if (activeRows.size && activeRows.size !== unsplitItems.length + personalExpItems.length)
+      throw Error('Выбранные записи изменились. Закройте окно и проверьте выбор.');
+    if (!unsplitItems.length && !personalExpItems.length) throw Error('Нет новых операций для распределения.');
+    if (!input.validity.valid || (mode === 'custom' && !el('cash-first').validity.valid))
+      throw Error('Проверьте суммы. Допускаются рубли и копейки.');
+    const plan = planSplit({a,b,cash,pool,unit:_denom*100 || 1,mode,
+      custom:kop(el('cash-first').valueAsNumber),adjustment:expenses+old});
+    const {cashA,cashB,poolCash,poolA,poolB,shareA,shareB,transfer} = plan;
+    el('review-payouts').innerHTML =
+      (poolCash ? splitRow('В общак наличными',poolCash) : '') +
+      (poolA ? splitRow('В общак со счёта · '+state.p1,poolA) : '') +
+      (poolB ? splitRow('В общак со счёта · '+state.p2,poolB) : '') +
+      splitRow('Доля · '+state.p1,shareA) + splitRow('Доля · '+state.p2,shareB) +
+      splitRow('Наличными · '+state.p1,cashA) + splitRow('Наличными · '+state.p2,cashB) +
+      (transfer ? splitRow('Перевод · '+direction(transfer),Math.abs(transfer)) : '<b class="green">Перевод не нужен</b>');
+    el('paid-wrap').hidden = !transfer;
+    _draft = {plan,pool,old,expenses,include,snapshot:JSON.stringify(state)};
+    button.disabled = false;
+  } catch (error) {
+    el('review-payouts').textContent = error.message;
   }
 }
 
-
-
-function _commitDistribution(p1Share, p2Share, _poolAmtParam, withDebtAdj) {
-  const { unsplitItems, personalExpItems } = getFreeSums();
-
-  const inclManualForCommit = (document.getElementById('include-manual-debts')||{}).checked !== false;
-  const settleDate = today();
-  let combinedDebt = 0, combinedDebtorName = null, combinedCreditorName = null;
-  const newDistId = Date.now();
-  const createdPaymentRefs = []; // { type, ref, paymentId } — для отката при отмене
-  var debtSnapshot = null;
-
-  if (inclManualForCommit) {
-    // ═══ ПОЛНЫЙ ВЗАИМОЗАЧЁТ: гасим ВСЕ источники долга обеих сторон, создаём один новый ═══
-    let p1total = 0, p2total = 0; // p1total = сколько всего должен Руслан Ильнуру (до зачёта)
-    const allSources = []; // { type, ref, rem, side: 'p1'|'p2' }
-
-    for (const dist of state.distributions) {
-      const r = dist.result;
-      if (!r) continue;
-      if (r.debtTail && r.debtTail > 0.01 && r.debtorName) {
-        const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
-        const rem = Math.max(0, r.debtTail - paid);
-        if (rem > 0.01) {
-          const side = r.debtorName === state.p1 ? 'p1' : 'p2';
-          allSources.push({ type:'dist', ref:r, rem, side });
-          if (side==='p1') p1total += rem; else p2total += rem;
-        }
-      }
-      if (r.accountDebt && r.accountDebt > 0 && !r.accountDebtSettled) {
-        const paid = (r.acctPayments||[]).reduce((s,p)=>s+p.amount,0);
-        const rem = Math.max(0, r.accountDebt - paid);
-        if (rem > 0.01) { allSources.push({ type:'acct', ref:r, rem, side:'p1' }); p1total += rem; }
-      }
-    }
-    for (const d of (state.manualDebts||[])) {
-      const paid = (d.payments||[]).reduce((s,p)=>s+p.amount,0);
-      const rem = Math.max(0, d.amount - paid);
-      if (rem > 0.01) {
-        allSources.push({ type:'manual', ref:d, rem, side: d.debtor });
-        if (d.debtor==='p1') p1total += rem; else p2total += rem;
-      }
-    }
-    // Долг по текущим (ещё не распределённым) расходам тоже участвует в зачёте
-    if (_draft.currentDebtorName) {
-      const side = _draft.currentDebtorName === state.p1 ? 'p1' : 'p2';
-      if (side==='p1') p1total += _draft.currentDebtRaw; else p2total += _draft.currentDebtRaw;
-      // помечаем отдельно — это не существующий объект, гасить через payments не нужно,
-      // просто учитываем в сумме напрямую (он попадёт в combinedDebt после взаимозачёта)
-    }
-
-    // Гасим ВСЕ источники полностью (зачёт происходит логически, через payments = remaining)
-    for (const src of allSources) {
-      const payment = { id: Date.now() + Math.random(), date: settleDate, amount: src.rem, createdByDist: newDistId };
-      if (src.type === 'dist') {
-        if (!src.ref.payments) src.ref.payments = [];
-        src.ref.payments.push(payment);
-      } else if (src.type === 'acct') {
-        if (!src.ref.acctPayments) src.ref.acctPayments = [];
-        src.ref.acctPayments.push(payment);
-        src.ref.accountDebtSettled = true;
-        src.ref.accountDebtSettledByDist = newDistId;
-      } else if (src.type === 'manual') {
-        if (!src.ref.payments) src.ref.payments = [];
-        src.ref.payments.push(payment);
-      }
-    }
-
-    // Снимок: начальный (до зачёта) долг каждой стороны и финальный после зачёта — для отображения в журнале
-    var debtSnapshotBigName = p1total >= p2total ? state.p1 : state.p2;
-    var debtSnapshotBigOther = p1total >= p2total ? state.p2 : state.p1;
-    var debtSnapshotBigTotal = Math.max(p1total, p2total);
-    var debtSnapshotOffName = p1total >= p2total ? state.p2 : state.p1;
-    var debtSnapshotOffOther = p1total >= p2total ? state.p1 : state.p2;
-    var debtSnapshotOffTotal = Math.min(p1total, p2total);
-
-    // Новый итоговый долг — чистая разница минус то что уже погашено наличными в этом распределении
-    const netRaw = p1total - p2total; // >0 = Руслан должен Ильнуру
-    const afterCash = netRaw - (_draft.debtAutoApply || 0) * (netRaw > 0 ? 1 : -1);
-    combinedDebt = Math.abs(afterCash);
-    if (combinedDebt > 0.01) {
-      combinedDebtorName   = afterCash > 0 ? state.p1 : state.p2;
-      combinedCreditorName = afterCash > 0 ? state.p2 : state.p1;
-    }
-    // Детальные списки источников для тултипов
-    const bigIsP1 = p1total >= p2total;
-    const bigSources = allSources.filter(s => s.side === (bigIsP1 ? 'p1' : 'p2'));
-    const offSources = allSources.filter(s => s.side === (bigIsP1 ? 'p2' : 'p1'));
-    function srcLabel(s) {
-      if (s.type === 'manual') return (s.ref.desc ? s.ref.desc : 'ручной долг') + ' от ' + fmtDateRu(s.ref.date) + ': ' + fmt(s.rem);
-      if (s.type === 'acct') return 'долг со счёта: ' + fmt(s.rem);
-      return 'долг от предыдущего распределения: ' + fmt(s.rem);
-    }
-    const bigList = bigSources.map(srcLabel);
-    const offList = offSources.map(srcLabel);
-    if (_draft.currentDebtorName) {
-      const line = 'долг по текущим расходам: ' + fmt(_draft.currentDebtRaw);
-      if ((_draft.currentDebtorName === state.p1) === bigIsP1) bigList.push(line); else offList.push(line);
-    }
-
-    var debtSnapshot = {
-      bigName: debtSnapshotBigName, bigOther: debtSnapshotBigOther, bigTotal: debtSnapshotBigTotal, bigList: bigList,
-      offName: debtSnapshotOffName, offOther: debtSnapshotOffOther, offTotal: debtSnapshotOffTotal, offList: offList,
-      cashApplied: _draft.debtAutoApply || 0,
-      finalDebtorName: combinedDebtorName, finalCreditorName: combinedCreditorName, finalAmount: combinedDebt
-    };
-  } else {
-    // Без галочки: гасим только то что было зачтено наличными (старое поведение для не-ручных долгов)
-    let toSettle = _draft.debtAutoApply || 0;
-    if (toSettle > 0.01) {
-      const debtorSide = _draft.debtorName;
-      const sources = [];
-      for (const dist of state.distributions) {
-        const r = dist.result;
-        if (!r) continue;
-        if (r.debtTail && r.debtTail > 0.01 && r.debtorName === debtorSide) {
-          const paid = (r.payments||[]).reduce((s,p)=>s+p.amount,0);
-          const rem = Math.max(0, r.debtTail - paid);
-          if (rem > 0.01) sources.push({ type:'dist', ref:r, rem, ts: dist.ts });
-        }
-        if (r.accountDebt && r.accountDebt > 0 && !r.accountDebtSettled && debtorSide === state.p1) {
-          const paid = (r.acctPayments||[]).reduce((s,p)=>s+p.amount,0);
-          const rem = Math.max(0, r.accountDebt - paid);
-          if (rem > 0.01) sources.push({ type:'acct', ref:r, rem, ts: dist.ts });
-        }
-      }
-      sources.sort((a,b) => (a.ts < b.ts ? -1 : 1));
-      for (const src of sources) {
-        if (toSettle < 0.01) break;
-        const pay = Math.min(toSettle, src.rem);
-        const payment = { id: Date.now() + Math.random(), date: settleDate, amount: pay, createdByDist: newDistId };
-        if (src.type === 'dist') {
-          if (!src.ref.payments) src.ref.payments = [];
-          src.ref.payments.push(payment);
-        } else {
-          if (!src.ref.acctPayments) src.ref.acctPayments = [];
-          src.ref.acctPayments.push(payment);
-          const tp = src.ref.acctPayments.reduce((s,p)=>s+p.amount,0);
-          if (tp >= (src.ref.accountDebt||0) - 0.01) { src.ref.accountDebtSettled = true; src.ref.accountDebtSettledByDist = newDistId; }
-        }
-        toSettle -= pay;
-      }
-    }
-    combinedDebt = _draft.currentDebtRaw || 0;
-    combinedDebtorName   = combinedDebt > 0.01 ? (_draft.currentDebtorName || state.p1) : null;
-    combinedCreditorName = combinedDebt > 0.01 ? (_draft.currentCreditorName || state.p2) : null;
+function commitAndClose() {
+  if (!_authenticated || !_draft) return;
+  if (_draft.snapshot !== JSON.stringify(state)) {
+    suggestDistribution();
+    alert('Операции изменились. Проверьте обновлённый расчёт.');
+    return;
   }
-
-  // Используем итоговый общак (введённый + неделимый остаток)
-  const poolAmt = _draft.totalPoolAmt != null ? _draft.totalPoolAmt : (_draft.poolAmt || 0);
-  const dateInput = document.getElementById('dist-date-input');
-  const distDate = dateInput && dateInput.value ? dateInput.value : today();
-  const now = new Date();
+  const date = document.getElementById('dist-date-input').value;
+  if (!date) return alert('Укажите дату распределения');
+  const {plan,pool,old,expenses,include,snapshot} = _draft;
+  const {cashA,cashB,poolA,poolB,shareA,shareB,transfer} = plan;
+  const {unsplitItems,personalExpItems,ruslanAcctTotal,ilnurAcctTotal,cashTotal,p1Exp,p2Exp} = getFreeSums();
+  const id = Date.now();
+  const paid = transfer && document.getElementById('transfer-paid').checked;
   const dist = {
-    id: newDistId,
-    ts: new Date(distDate + 'T' + now.toTimeString().slice(0,8)).toISOString(),
-    incomeIds: unsplitItems.map(i => i.id),
-    expenseIds: personalExpItems.map(e => e.id),
-    mode: 'manual',
-    result: {
-      p1Share, p2Share, poolAmt,
-      p1Exp: _draft.p1Exp, p2Exp: _draft.p2Exp,
-      withDebtAdj: withDebtAdj || false,
-      debtTail: combinedDebt > 0.01 ? combinedDebt : null,
-      debtorName: combinedDebtorName,
-      creditorName: combinedCreditorName,
-      accountDebt: _draft.ilnurFromRuslan || 0,
-      cashDebt: 0,  // поглощён в debtTail
-      cashTotal: _draft.cashTotal || 0,
-      ruslanAcctTotal: _draft.ruslanAcctTotal || 0,
-      ilnurAcctTotal: _draft.ilnurAcctTotal || 0,
-      currentDebtRaw: _draft.currentDebtRaw || 0,
-      currentDebtorName: _draft.currentDebtorName || null,
-      currentCreditorName: _draft.currentCreditorName || null,
-      debtSnapshot: debtSnapshot
-    },
-    tailIncome: null
+    id, ts:date + new Date().toISOString().slice(10), mode:'manual',
+    incomeIds:unsplitItems.map(i => i.id), expenseIds:personalExpItems.map(e => e.id),
+    result:{
+      p1Share:rub(shareA), p2Share:rub(shareB), poolAmt:rub(pool),
+      p1Exp,p2Exp,cashTotal,ruslanAcctTotal,ilnurAcctTotal,
+      currentDebtRaw:rub(Math.abs(expenses)),
+      currentDebtorName:expenses ? (expenses>0 ? state.p1 : state.p2) : null,
+      currentCreditorName:expenses ? (expenses>0 ? state.p2 : state.p1) : null,
+      settlement:{cashA:rub(cashA),cashB:rub(cashB),poolA:rub(poolA),poolB:rub(poolB),
+        originalPool:rub(pool),old:rub(old),transfer:rub(transfer)},
+      debtTail:rub(Math.abs(transfer)),
+      debtorName:transfer ? (transfer>0 ? state.p1 : state.p2) : null,
+      creditorName:transfer ? (transfer>0 ? state.p2 : state.p1) : null,
+      payments:paid ? [{id,date,amount:rub(Math.abs(transfer))}] : []
+    }
   };
-
-  state.income.forEach(i => {
-    if (dist.incomeIds.includes(i.id)) i.status = 'split';
-  });
-
+  if (include) {
+    for (const {ref,key,signed} of debtSources()) {
+      if (!ref[key]) ref[key] = [];
+      ref[key].push({id,date,amount:rub(Math.abs(signed)),createdByDist:id});
+    }
+  }
+  unsplitItems.forEach(i => {i.status='split';});
   state.distributions.push(dist);
-
-  save();
+  selectedRows.clear();
+  _selectedMonthKey = monthKey(date);
+  save(snapshot);
   closeDistModal();
   renderAll();
+  renderPoolJournal();
 }
 
 function _undoDistributionInternal(distId) {
@@ -1960,7 +1529,7 @@ function getDebtRemaining(target) {
     const dist = state.distributions.find(d => d.id === target.id);
     if (!dist) return 0;
     const paid = (dist.result.payments || []).reduce((s,p)=>s+p.amount,0);
-    return Math.max(0, dist.result.debtTail - paid);
+    return rub(Math.max(0, kop(dist.result.debtTail - paid)));
   } else if (target.type === 'acct') {
     const dist = state.distributions.find(d => d.id === target.id);
     if (!dist) return 0;
@@ -2012,7 +1581,8 @@ function confirmPayment() {
   var date = document.getElementById('pay-date').value || today();
   if (!amount) { alert('Введите сумму'); return; }
   var remaining = getDebtRemaining(_payTarget);
-  if (amount > remaining + 0.01) { alert('Сумма больше остатка долга'); return; }
+  if (amount <= 0 || !Number.isSafeInteger(kop(amount)) || rub(kop(amount)) !== amount) return alert('Введите положительную сумму с точностью до копейки');
+  if (kop(amount) > kop(remaining)) { alert('Сумма больше остатка долга'); return; }
   var payment = { id: Date.now(), date: date, amount: amount };
   if (_payTarget.type === 'dist') {
     var dist = state.distributions.find(d => d.id === _payTarget.id);
@@ -2055,111 +1625,39 @@ function confirmUndoDistribution(distId) {
   }
 }
 
-function applyFromModal1() {
-  if (!_draft) return;
-  // Это вызывается из modal-debt при нажатии "Далее →" — показываем итог
-  renderReviewModal();
-  document.getElementById('modal-debt').style.display = 'none';
-  document.getElementById('modal2').style.display = 'block';
-}
-
-
-function goBackToDebtModal() {
-  document.getElementById('modal2').style.display = 'none';
-  document.getElementById('modal-debt').style.display = 'block';
-}
-
-function commitAndClose() {
-  if (!_draft) return;
-  _commitDistribution(_draft.p1Income, _draft.p2Income, _draft.totalPoolAmt, false);
-}
-
-function openModal2() { openReviewModal(); }
-function closeModal2() { closeReviewModal(); }
-
-function renderReviewModal() {
-  if (!_draft) return;
-  const d = _draft;
-
-  // Касса
-  let cashHtml = '';
-  cashHtml += `<div class="ms-row"><span class="ml">Наличка в кассе</span><span class="mv green">${fmt(d.cashTotal)}</span></div>`;
-  if (d.ruslanAcctTotal > 0) {
-    cashHtml += `<div class="ms-row"><span class="ml">На счёте ${state.p1}</span><span class="mv" style="color:var(--p2)">${fmt(d.ruslanAcctTotal)}</span></div>`;
-  }
-  if (d.ilnurAcctTotal > 0) {
-    cashHtml += `<div class="ms-row"><span class="ml">На счёте ${state.p2}</span><span class="mv" style="color:var(--p2)">${fmt(d.ilnurAcctTotal)}</span></div>`;
-  }
-  document.getElementById('review-cash').innerHTML = cashHtml;
-
-  // Выплаты
-  let payHtml = '';
-  payHtml += `<div class="ms-row"><span class="ml">Положить в общак</span><span class="mv">${fmt(d.totalPoolAmt)}</span></div>`;
-  if (d.incTail > 0) {
-    payHtml += `<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted);padding-left:10px">в т.ч. некратный остаток</span><span class="mv" style="font-size:11px;color:var(--muted)">${fmt(d.incTail)}</span></div>`;
-  }
-  payHtml += `<div class="ms-row"><span class="ml">${state.p1} забирает наличкой</span><span class="mv p1c">${fmt(d.ruslanFromCash || 0)}</span></div>`;
-  payHtml += `<div class="ms-row"><span class="ml">${state.p2} забирает наличкой</span><span class="mv p2c">${fmt(d.ilnurFromCash || 0)}</span></div>`;
-  if (d.ilnurFromRuslan > 0) {
-    payHtml += `<div class="ms-row"><span class="ml">${state.p1} передаёт ${state.p2} со счёта</span><span class="mv yellow">${fmt(d.ilnurFromRuslan)}</span></div>`;
-    if (d.debtAutoApply > 0) {
-      payHtml += `<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted);padding-left:10px">в т.ч. погашение долга</span><span class="mv" style="font-size:11px;color:var(--muted)">${fmt(d.debtAutoApply)}</span></div>`;
-    }
-  }
-  document.getElementById('review-payouts').innerHTML = payHtml;
-
-  // Остатки долгов — всегда реальный остаток (накопленные + текущие − зачтено наличкой)
-  // независимо от галочки
-  const realAccumulated = getAccumulatedDebt(true); // всегда с учётом всех долгов
-  const realCurrentSigned = (d.expDiff > 0 ? -d.currentDebtRaw : d.currentDebtRaw) || 0;
-  const realTotalSigned = realAccumulated + realCurrentSigned;
-  const realTotalRaw = Math.abs(realTotalSigned);
-  const realCashApplied = d.debtAutoApply || 0;
-  const realDebtRemaining = Math.max(0, realTotalRaw - realCashApplied);
-  const realDebtorName = realTotalSigned > 0.01 ? state.p1 : realTotalSigned < -0.01 ? state.p2 : null;
-  const realCreditorName = realTotalSigned > 0.01 ? state.p2 : realTotalSigned < -0.01 ? state.p1 : null;
-
-  const reviewDebtsWrap = document.getElementById('review-debts-wrap');
-  if (realDebtRemaining > 0.01 && realDebtorName) {
-    reviewDebtsWrap.style.display = 'block';
-    let debtsHtml = `<div class="ms-row"><span class="ml"><b style="color:var(--text)">${realDebtorName}</b> должен <b style="color:var(--text)">${toDative(realCreditorName)}</b> (перенос на след. период)</span><span class="mv yellow">${fmt(realDebtRemaining)}</span></div>`;
-    if (d.cashDebtToIlnur > 0.01) {
-      debtsHtml += `<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted);padding-left:10px">в т.ч. некратный остаток от распределения доходов</span><span class="mv" style="font-size:11px;color:var(--muted)">${fmt(d.cashDebtToIlnur)}</span></div>`;
-    }
-    if (d.debtTailAfterAuto > 0.01) {
-      debtsHtml += `<div class="ms-row"><span class="ml" style="font-size:11px;color:var(--muted);padding-left:10px">в т.ч. некратный остаток после зачёта расходов</span><span class="mv" style="font-size:11px;color:var(--muted)">${fmt(d.debtTailAfterAuto)}</span></div>`;
-    }
-    document.getElementById('review-debts').innerHTML = debtsHtml;
-  } else {
-    reviewDebtsWrap.style.display = 'none';
-  }
-}
-
-function openReviewModal() {
-  renderReviewModal();
-  document.getElementById('modal2').style.display = 'block';
-}
-
-function closeReviewModal() {
-  document.getElementById('modal2').style.display = 'none';
-}
-
 // ═══ MODAL OPEN/CLOSE ═══
-let _redistDistId = null;
-let _redistIncIds = null;
-let _redistExpIds = null;
+const selectedRows = new Set();
+let activeRows = new Set();
+
+function updateSplitButton() {
+  const count = selectedRows.size;
+  document.getElementById('clear-selection').hidden = !count;
+  document.getElementById('start-split').textContent = count ? 'Распределить выбранные ('+count+')' : 'Распределить все';
+}
+
+function selectRow(input) {
+  if (input.checked) selectedRows.add(input.value);
+  else selectedRows.delete(input.value);
+  updateSplitButton();
+}
+
+function splitCheckbox(row) {
+  if (row.kind === 'income' ? row.status !== 'unsplit' : !['p1','p2'].includes(row.who)) return '';
+  const key = row.kind+':'+row.id;
+  return `<input class="split-check" type="checkbox" aria-label="Выбрать для распределения" value="${key}" ${selectedRows.has(key) ? 'checked' : ''} onchange="selectRow(this)">`;
+}
 
 function openDistModal() {
-  _draft = null;
-  const ab1b = document.getElementById('apply-btn1'); if (ab1b) ab1b.style.display = 'none';
-  const sharesRows = document.getElementById('dist-shares-rows');
-  if (sharesRows) sharesRows.innerHTML = '';
-  const debtsWrap = document.getElementById('dist-debts-wrap');
-  if (debtsWrap) debtsWrap.style.display = 'none';
-  _denom = 1000;
-  document.querySelectorAll('.denom-btn').forEach(b => b.classList.remove('active'));
-  const d0 = document.getElementById('denom-1000');
-  if (d0) d0.classList.add('active');
+  activeRows = new Set(selectedRows);
+  document.getElementById('include-manual-debts').checked = !activeRows.size;
+  document.getElementById('dist-modal').scrollTop = 0;
+  const mode = document.getElementById('cash-mode');
+  mode.value = 'auto';
+  mode.querySelector('[value=p1]').textContent = 'Всё · ' + state.p1;
+  mode.querySelector('[value=p2]').textContent = 'Всё · ' + state.p2;
+  document.getElementById('cash-label').textContent = state.p1 + ' наличными, остальное — ' + state.p2;
+  document.getElementById('cash-first').value = '';
+  document.getElementById('pool-input').value = '';
   // Показываем все три модалки сразу
   document.getElementById('modal1').style.display = 'block';
   document.getElementById('modal-debt').style.display = 'block';
@@ -2167,7 +1665,7 @@ function openDistModal() {
   document.getElementById('dist-modal').classList.add('open');
   const dateInput = document.getElementById('dist-date-input');
   if (dateInput) dateInput.value = today();
-  suggestDistribution();
+  setDenom(0);
 }
 
 function goToDebtModal() { /* не используется при одновременном показе */ }
@@ -2175,6 +1673,7 @@ function goBackToModal1() { /* не используется */ }
 function goBackToDebtModal() { /* не используется */ }
 
 function closeDistModal() {
+  activeRows.clear();
   document.getElementById('dist-modal').classList.remove('open');
   document.getElementById('modal1').style.display = 'block';
   document.getElementById('modal-debt').style.display = 'none';
@@ -2608,6 +2107,11 @@ function renderJournal() {
     ...freeExp.map(e => ({ ...e, kind: 'expense' }))
   ].sort((a,b) => b.id - a.id);
 
+  const availableKeys = new Set(freeRows.filter(r => r.kind === 'income' ? r.status === 'unsplit' : ['p1','p2'].includes(r.who)).map(r => r.kind+':'+r.id));
+  for (const key of selectedRows) if (!availableKeys.has(key)) selectedRows.delete(key);
+  updateSplitButton();
+  document.getElementById('start-split').disabled = !availableKeys.size;
+
   // Build rows array
   let rows = [];
 
@@ -2683,7 +2187,7 @@ function renderFreeRow(row) {
       ? '<span class="type-badge" style="background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);color:#60a5fa;font-size:9px">ЮЛ</span>'
       : '<span class="type-badge" style="background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.3);color:var(--green);font-size:9px">ФЛ</span>';
     return `<tr data-id="${row.id}" data-kind="income">
-      <td class="mono muted-date">${row.date}</td>
+      <td class="mono muted-date">${splitCheckbox(row)}${row.date}</td>
       <td><span class="type-badge income-badge">↑ Доход</span> ${catTag} ${formTag}</td>
       <td class="mono green">${fmt(row.amount)}</td>
       <td>${row.desc}</td>
@@ -2716,7 +2220,7 @@ function renderFreeRow(row) {
       '<button class="del-btn" onclick="deleteManualDebt('+row.id+')">×</button></td></tr>'+mdRows;
   } else {
     return `<tr data-id="${row.id}" data-kind="expense">
-      <td class="mono muted-date">${row.date}</td>
+      <td class="mono muted-date">${splitCheckbox(row)}${row.date}</td>
       <td><span class="type-badge expense-badge">↓ Расход</span></td>
       <td class="mono red">${fmt(row.amount)}</td>
       <td>${row.desc}</td>
@@ -2977,7 +2481,15 @@ function renderGroup(dist, incItems, expItems) {
       }
 
       // Строка 3: учёт долгов (компактная формула с тултипами)
-      if (r.debtSnapshot && (r.debtSnapshot.bigTotal > 0.01 || r.debtSnapshot.offTotal > 0.01)) {
+      if (r.settlement) {
+        const t = r.settlement;
+        const remaining = Math.max(0,kop(r.debtTail || 0) - (r.payments||[]).reduce((sum,p)=>sum+kop(p.amount),0));
+        if (t.originalPool !== (r.poolAmt||0)) resultDesc += '<div>Взнос изменён. Ниже показан исходный расчёт.</div>';
+        resultDesc += `<div>Наличными · ${state.p1} ${fmt(t.cashA)} · ${state.p2} ${fmt(t.cashB)}</div>`;
+        if (t.poolA || t.poolB) resultDesc += `<div>В общак со счетов · ${state.p1} ${fmt(t.poolA)} · ${state.p2} ${fmt(t.poolB)}</div>`;
+        if (t.old) resultDesc += `<div>Зачтены долги · ${direction(t.old)} · ${fmt(Math.abs(t.old))}</div>`;
+        resultDesc += t.transfer ? `<div>Перевод · ${direction(t.transfer)} · ${fmt(Math.abs(t.transfer))} · остаток ${fmt(rub(remaining))}</div>` : '<div>Перевод не нужен</div>';
+      } else if (r.debtSnapshot && (r.debtSnapshot.bigTotal > 0.01 || r.debtSnapshot.offTotal > 0.01)) {
         const ds = r.debtSnapshot;
         const bigTip = (ds.bigList||[]).join('&#10;') || (ds.bigName+' должен '+toDative(ds.bigOther));
         const offTip = (ds.offList||[]).join('&#10;') || (ds.offName+' должен '+toDative(ds.offOther));

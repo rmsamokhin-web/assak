@@ -310,7 +310,12 @@
     .inline-form { flex-direction: column; }
     .field input[type=text] { width: 100%; }
   }
-</style>
+#dist-editor {margin:auto;width:min(380px,94vw);padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text)}
+  #dist-editor::backdrop {background:#000a}
+  #dist-editor form {display:grid;gap:14px;font-size:14px}
+  #dist-editor small {color:var(--muted);line-height:1.5}
+  #dist-editor input:read-only:not([type=checkbox]) {color:var(--muted)}
+  </style>
 </head>
 <body>
 
@@ -665,6 +670,24 @@
 
 </div>
 
+<dialog id="dist-editor" aria-labelledby="editor-title">
+  <form>
+    <h3 id="editor-title">Взнос в общак</h3>
+    <strong></strong>
+    <label class="field">Итоговый взнос, ₽<input autofocus name="pool" type="number" min="0" step="0.01" required></label>
+    <small>Остаток делится поровну между партнёрами.</small>
+    <div style="display:flex;gap:12px">
+      <div class="field"><label for="first"></label><input id="first" name="first" type="number" readonly></div>
+      <div class="field"><label for="second"></label><input id="second" name="second" type="number" readonly></div>
+    </div>
+    <small>Дата, операции, долги и платежи останутся прежними.</small>
+    <div role="alert" class="red"></div>
+    <div style="display:flex;justify-content:flex-end;gap:12px">
+      <button type="button" class="edit-btn" onclick="this.closest('dialog').close()">Закрыть</button>
+      <button class="btn">Сохранить</button>
+    </div>
+  </form>
+</dialog>
 <script>
 // ═══ PASSWORD ═══
 let _authenticated = false;
@@ -678,6 +701,7 @@ function resetSessionTimer() {
   if (!_authenticated) return;
   clearTimeout(_sessionTimer);
   _sessionTimer = setTimeout(() => {
+    document.getElementById('dist-editor').close();
     _authenticated = false;
     firebase.auth().signOut().catch(()=>{});
     pwShowLogin();
@@ -832,8 +856,8 @@ function load() {
 const _history = [];
 const _HISTORY_MAX = 10;
 
-function pushHistory() {
-  _history.push(JSON.stringify(state));
+function pushHistory(snapshot = JSON.stringify(state)) {
+  _history.push(snapshot);
   if (_history.length > _HISTORY_MAX) _history.shift();
   const btn = document.getElementById('undo-btn');
   if (btn) btn.style.display = 'inline-block';
@@ -851,14 +875,15 @@ function undoAction() {
     d.expenseIds = toArray(d.expenseIds);
   });
   state.manualDebts = toArray(state.manualDebts);
-  save();
+  save(null);
   renderAll();
+  renderPoolJournal();
   const btn = document.getElementById('undo-btn');
   if (btn) btn.style.display = _history.length > 0 ? 'inline-block' : 'none';
 }
 
-function save() {
-  pushHistory();
+function save(snapshot) {
+  if (snapshot !== null) pushHistory(snapshot);
   if (_useFirebase) {
     setSyncDot('loading');
     db.ref('kassa').set(state)
@@ -1092,7 +1117,11 @@ function calc() {
   const p1Common   = exp.filter(e=>e.who==='p1'&&e.purpose==='common').reduce((s,e)=>s+e.amount,0);
   const p2Common   = exp.filter(e=>e.who==='p2'&&e.purpose==='common').reduce((s,e)=>s+e.amount,0);
   const poolBalance= pooledInc + pooledFromDist - poolExp;
-  const eachSplit  = splitInc / 2;
+  const shares = {p1: 0, p2: 0};
+  for (const {result} of state.distributions) {
+    shares.p1 += result.p1Share || 0;
+    shares.p2 += result.p2Share || 0;
+  }
   const commonDiff = p1Common - p2Common;
 
   // free personal expenses
@@ -1101,7 +1130,7 @@ function calc() {
 
   return {
     totalInc, splitInc, pooledInc, unsplitInc, totalExp, poolExp,
-    p1Exp, p2Exp, p1Common, p2Common, poolBalance, eachSplit, commonDiff,
+    p1Exp, p2Exp, p1Common, p2Common, poolBalance, shares, commonDiff,
     freeP1Exp, freeP2Exp, freeInc, freeExp
   };
 }
@@ -2231,7 +2260,7 @@ function renderCards(s) {
     <div class="card">
       <div class="lbl">Поделено — итого</div>
       <div class="val cp1">${fmt(s.splitInc)}</div>
-      <div class="sub">по ${fmt(s.eachSplit)} каждому</div>
+      <div class="sub">${state.p1} · ${fmt(s.shares.p1)} / ${state.p2} · ${fmt(s.shares.p2)}</div>
     </div>
     <div class="card" style="cursor:pointer" onclick="switchToPoolJournal()" title="Нажмите для просмотра журнала общака">
       <div class="lbl">Общак — баланс</div>
@@ -2488,7 +2517,7 @@ function renderPersons(s) {
     el.innerHTML = `
       <div class="person-head ${p}">${name}</div>
       <div class="person-body">
-        <div class="stat-row"><span class="sl">Доля от раздела</span><span class="sv green">${fmt(s.eachSplit)}</span></div>
+        <div class="stat-row"><span class="sl">Доля от раздела</span><span class="sv green">${fmt(s.shares[p])}</span></div>
         <div class="stat-row"><span class="sl">Свои расходы (всего)</span><span class="sv red">${fmt(exp)}</span></div>
         <div class="stat-row"><span class="sl">из них на общие цели</span><span class="sv yellow">${fmt(com)}</span></div>
       </div>
@@ -2810,6 +2839,56 @@ function saveEdit(id, kind) {
   renderAll();
 }
 
+function editDistribution(id) {
+  const dist = state.distributions.find(d => d.id === id);
+  if (!dist) return;
+  const snapshot = JSON.stringify(dist);
+  const r = dist.result;
+  const dialog = document.getElementById('dist-editor');
+  const form = dialog.querySelector('form');
+  const {pool, first, second} = form.elements;
+  const cents = n => Math.round(n * 100);
+  const total = cents((r.p1Share || 0) + (r.p2Share || 0) + (r.poolAmt || 0));
+  const error = form.querySelector('[role=alert]');
+  form.querySelector('strong').textContent = 'Всего ' + fmt(total / 100);
+  form.querySelector('[for=first]').textContent = state.p1;
+  form.querySelector('[for=second]').textContent = state.p2;
+  const oldPool = cents(r.poolAmt || 0);
+  pool.value = r.poolAmt || 0;
+  function balance() {
+    const rest = total - cents(pool.valueAsNumber);
+    const valid = rest >= 0 && pool.validity.valid;
+    first.value = valid ? Math.floor(rest / 2) / 100 : '';
+    second.value = valid ? Math.ceil(rest / 2) / 100 : '';
+    error.textContent = valid ? '' : 'Введите сумму от 0 до ' + fmt(total / 100) + ' с точностью до копейки.';
+    return valid;
+  }
+  pool.oninput = balance;
+  balance();
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!_authenticated || !balance()) return;
+    const current = state.distributions.find(d => d.id === id);
+    if (JSON.stringify(current) !== snapshot) {
+      error.textContent = 'Запись изменилась. Закройте окно и откройте её заново.';
+      return;
+    }
+    const before = JSON.stringify(state);
+    if (cents(pool.valueAsNumber) === oldPool) return dialog.close();
+    Object.assign(current.result, {
+      poolAmt: pool.valueAsNumber, p1Share: first.valueAsNumber, p2Share: second.valueAsNumber
+    });
+    _selectedMonthKey = monthKey(current.ts);
+    _openGroups.add(id);
+    save(before);
+    dialog.close();
+    renderAll();
+    renderPoolJournal();
+  };
+  dialog.showModal();
+  pool.select();
+}
+
 function renderGroup(dist, incItems, expItems) {
   const gid = `grp-${dist.id}`;
   const isOpen = _openGroups.has(dist.id);
@@ -2835,7 +2914,7 @@ function renderGroup(dist, incItems, expItems) {
       <span style="color:var(--muted)">📦 Распределение · ${ts} · ${count} записей</span>
       ${!isOpen ? `<span style="margin-left:10px;color:var(--text);font-size:12px">${summary}</span>` : ''}
     </td>
-    <td></td>
+    <td>${dist.mode === 'pool' ? '' : `<button class="edit-btn" onclick="event.stopPropagation();editDistribution(${dist.id})">${r.poolAmt ? "Изменить взнос" : "В общак"}</button>`}</td>
     <td><button class="undo-btn" onclick="event.stopPropagation();confirmUndoDistribution(${dist.id})">↩ Отменить</button></td>
   </tr>`;
 
@@ -2884,6 +2963,8 @@ function renderGroup(dist, incItems, expItems) {
         (acctPart>0 ? ', поступило на счёт '+state.p1+' <b style="color:var(--text)">'+fmt(acctPart)+'</b>' : '')+
         ((r.ilnurAcctTotal||0)>0 ? ', поступило на счёт '+state.p2+' <b style="color:var(--text)">'+fmt(r.ilnurAcctTotal)+'</b>' : '')+
         '</div>';
+
+      resultDesc += `<div>${state.p1} · ${fmt(r.p1Share)} &nbsp; ${state.p2} · ${fmt(r.p2Share)} &nbsp; Общак · ${fmt(r.poolAmt)}</div>`;
 
       // Строка 2: расходы
       if (totalExp > 0) {
